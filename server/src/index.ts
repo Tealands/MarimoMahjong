@@ -1,0 +1,246 @@
+/**
+ * Shigers Mahjong 対局サーバー（Cloudflare Workers + Durable Objects）
+ *
+ * - 卓ごとに MatchTable Durable Object が権威ある対局状態を保持する。
+ * - クライアントは `/tables/:tableId/ws` に WebSocket で接続して同期する。
+ * - ルール判定は C++ コア（engine/）を Emscripten で WebAssembly 化し、
+ *   この Worker 内で実行する。WASM ビルドが用意でき次第 wrangler.toml の
+ *   CompiledWasm ルールを有効化して差し替える。
+ */
+
+import { Lobby } from "./lobby";
+
+export interface Env {
+  MATCH_TABLES: DurableObjectNamespace;
+  LOBBY: DurableObjectNamespace;
+}
+
+interface ClientMessage {
+  type: "join" | "action";
+  payload?: unknown;
+}
+
+interface SessionInfo {
+  playerId: string;
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/lobby/ws") {
+      return env.LOBBY.get(env.LOBBY.idFromName("main")).fetch(request);
+    }
+    const match = url.pathname.match(/^\/tables\/([A-Za-z0-9_-]+)\/ws$/);
+    if (match) {
+      const id = env.MATCH_TABLES.idFromName(match[1]);
+      return env.MATCH_TABLES.get(id).fetch(request);
+    }
+    return new Response("Not found", { status: 404 });
+  },
+} satisfies ExportedHandler<Env>;
+
+export class LobbyServer implements DurableObject {
+  private readonly lobby = new Lobby();
+  private readonly sessions = new Map<WebSocket, string | null>();
+  private readonly tokens = new Map<string, { id: string; name: string }>();
+
+  fetch(request: Request): Response {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("Expected WebSocket upgrade", { status: 426 });
+    }
+
+    const pair = new WebSocketPair();
+    const socket = pair[1];
+    socket.accept();
+    this.sessions.set(socket, null);
+    socket.addEventListener("message", (event) => {
+      let message: unknown;
+      try {
+        message = JSON.parse(String(event.data));
+      } catch {
+        socket.send(JSON.stringify({ type: "error", reason: "不正なメッセージです。" }));
+        return;
+      }
+      if (!message || typeof message !== "object" || Array.isArray(message)) {
+        socket.send(JSON.stringify({ type: "error", reason: "不正なメッセージです。" }));
+        return;
+      }
+      const data = message as Record<string, unknown>;
+      let id = this.sessions.get(socket);
+      let error: string | undefined;
+      let code: string | undefined;
+      switch (data.type) {
+        case "register": {
+          if (id) {
+            error = "登録済みです。";
+            break;
+          }
+          if (typeof data.token === "string") {
+            const existing = this.tokens.get(data.token);
+            if (!existing) {
+              error = "対局の復帰情報が失効しました。もう一度参加してください。";
+              code = "session-expired";
+            } else if (Array.from(this.sessions.values()).includes(existing.id)) {
+              error = "元の接続の終了を待っています。";
+              code = "already-connected";
+            } else if (!this.lobby.restore(existing.id)) {
+              error = "対局の復帰情報が失効しました。もう一度参加してください。";
+              code = "session-expired";
+            } else {
+              id = existing.id;
+              this.sessions.set(socket, id);
+              socket.send(JSON.stringify({ type: "registered", player: existing, token: data.token }));
+            }
+            break;
+          }
+          id = BigInt(`0x${crypto.randomUUID().replace(/-/g, "")}`).toString();
+          error = this.lobby.register(id, data.name);
+          if (!error && typeof data.name === "string") {
+            const player = { id, name: data.name.trim() };
+            const token = `${crypto.randomUUID()}${crypto.randomUUID()}`;
+            this.tokens.set(token, player);
+            this.sessions.set(socket, id);
+            socket.send(JSON.stringify({ type: "registered", player, token }));
+          }
+          break;
+        }
+        case "create":
+          error = id ? this.lobby.create(id, crypto.randomUUID(), data.name, data.settings, data.mode, data.capacity, data.raiseStake) : "先に名前を登録してください。";
+          break;
+        case "join":
+          error = id ? this.lobby.join(id, data.roomId) : "先に名前を登録してください。";
+          break;
+        case "leave":
+          if (id) this.lobby.leave(id);
+          else error = "先に名前を登録してください。";
+          break;
+        case "start":
+          error = id ? this.lobby.start(id) : "先に名前を登録してください。";
+          break;
+        case "discard":
+          error = id ? this.lobby.discard(id, data.index, data.revision, data.riichi) : "先に名前を登録してください。";
+          break;
+        case "tsumo":
+          error = id ? this.lobby.tsumo(id, data.revision) : "先に名前を登録してください。";
+          break;
+        case "call":
+          error = id ? this.lobby.respond(id, data.seat, data.choice, data.revision) : "先に名前を登録してください。";
+          break;
+        case "kan":
+          error = id ? this.lobby.kan(id, data.kind, data.tile, data.revision) : "先に名前を登録してください。";
+          break;
+        case "end":
+          error = id ? this.lobby.end(id) : "先に名前を登録してください。";
+          break;
+        default:
+          error = "不明な操作です。";
+      }
+      this.pruneTokens();
+      if (error) socket.send(JSON.stringify({ type: "error", reason: error, code }));
+      else this.broadcast();
+    });
+    const cleanup = () => {
+      const id = this.sessions.get(socket);
+      if (!this.sessions.delete(socket)) return;
+      if (id) this.lobby.disconnect(id);
+      this.pruneTokens();
+      this.broadcast();
+    };
+    socket.addEventListener("close", cleanup);
+    socket.addEventListener("error", cleanup);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  private broadcast(): void {
+    const data = JSON.stringify({ type: "rooms", rooms: this.lobby.snapshot() });
+    for (const [socket, id] of this.sessions) {
+      if (id && socket.readyState === WebSocket.OPEN) {
+        socket.send(data);
+        socket.send(JSON.stringify({ type: "game", game: this.lobby.gameView(id) }));
+      }
+    }
+  }
+
+  private pruneTokens(): void {
+    for (const [token, player] of this.tokens) {
+      if (!this.lobby.hasPlayer(player.id)) this.tokens.delete(token);
+    }
+  }
+}
+
+export class MatchTable implements DurableObject {
+  private readonly sessions = new Map<WebSocket, SessionInfo>();
+
+  constructor(private readonly state: DurableObjectState) {}
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("Upgrade") !== "websocket") {
+      return new Response("Expected WebSocket upgrade", { status: 426 });
+    }
+
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.accept(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private accept(socket: WebSocket): void {
+    socket.accept();
+    const session: SessionInfo = { playerId: crypto.randomUUID() };
+    this.sessions.set(socket, session);
+
+    socket.addEventListener("message", (event) => {
+      let message: ClientMessage;
+      try {
+        message = JSON.parse(String(event.data)) as ClientMessage;
+      } catch {
+        socket.send(JSON.stringify({ type: "error", reason: "invalid-json" }));
+        return;
+      }
+      this.handleMessage(socket, session, message);
+    });
+
+    const cleanup = () => {
+      this.sessions.delete(socket);
+      this.broadcast({ type: "leave", playerId: session.playerId });
+    };
+    socket.addEventListener("close", cleanup);
+    socket.addEventListener("error", cleanup);
+
+    socket.send(
+      JSON.stringify({ type: "welcome", playerId: session.playerId }),
+    );
+  }
+
+  private handleMessage(
+    socket: WebSocket,
+    session: SessionInfo,
+    message: ClientMessage,
+  ): void {
+    switch (message.type) {
+      case "join":
+        this.broadcast({ type: "join", playerId: session.playerId });
+        break;
+      case "action":
+        // TODO: WASM 化した C++ エンジンで打牌・鳴き等を検証し、
+        //       検証済みの状態差分のみを配信する。
+        this.broadcast({
+          type: "action",
+          playerId: session.playerId,
+          payload: message.payload,
+        });
+        break;
+      default:
+        socket.send(
+          JSON.stringify({ type: "error", reason: "unknown-message-type" }),
+        );
+    }
+  }
+
+  private broadcast(message: Record<string, unknown>): void {
+    const data = JSON.stringify(message);
+    for (const socket of this.sessions.keys()) {
+      socket.send(data);
+    }
+  }
+}

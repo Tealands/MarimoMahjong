@@ -1,0 +1,184 @@
+import { getMode, type ModeId } from "../../web/src/modes";
+import { RAISE_STAKES } from "../../web/src/raise";
+import { ComboGame, type ComboView } from "./combo";
+
+export interface Player {
+  id: string;
+  name: string;
+}
+
+export interface Room {
+  id: string;
+  name: string;
+  hostId: string;
+  players: Player[];
+  settings: Record<string, boolean>;
+  mode: ModeId;
+  capacity: number;
+  raiseStake?: number;
+  playing?: boolean;
+  notice?: string;
+}
+
+const settingKeys = [
+  "redFives", "openTanyao", "atozuke", "ippatsuUradora",
+  "bust", "abortiveDraws", "sanmaKitaNuki",
+] as const;
+
+function validName(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value.trim().length <= 30;
+}
+
+function validSettings(value: unknown): value is Record<string, boolean> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const settings = value as Record<string, unknown>;
+  return Object.keys(settings).length === settingKeys.length &&
+    settingKeys.every((key) => typeof settings[key] === "boolean");
+}
+
+export class Lobby {
+  private readonly players = new Map<string, Player>();
+  private readonly rooms = new Map<string, Room>();
+  private readonly games = new Map<string, ComboGame>();
+  private readonly disconnected = new Set<string>();
+
+  register(id: string, name: unknown): string | undefined {
+    if (this.players.has(id)) return "登録済みです。";
+    if (!validName(name)) return "名前は1〜30文字で入力してください。";
+    this.players.set(id, { id, name: name.trim() });
+  }
+
+  create(id: string, roomId: string, name: unknown, settings: unknown, modeId: unknown, capacity: unknown, raiseStake: unknown): string | undefined {
+    const player = this.players.get(id);
+    if (!player) return "先に名前を登録してください。";
+    if (this.findRoom(id)) return "既にルームに参加しています。";
+    if (!validName(name)) return "ルーム名は1〜30文字で入力してください。";
+    if (!validSettings(settings)) return "卓設定が正しくありません。";
+    const mode = getMode(modeId);
+    if (!mode) return "対戦モードが正しくありません。";
+    if (typeof capacity !== "number" || !mode.capacities.some((count) => count === capacity)) {
+      return "参加人数が正しくありません。";
+    }
+    if (mode.id === "raise" && (typeof raiseStake !== "number" || !RAISE_STAKES.some((stake) => stake === raiseStake))) {
+      return "リーチ供託額が正しくありません。";
+    }
+    this.rooms.set(roomId, {
+      id: roomId, name: name.trim(), hostId: id, players: [player],
+      settings: { ...settings }, mode: mode.id, capacity,
+      ...(mode.id === "raise" && typeof raiseStake === "number" ? { raiseStake } : {}),
+    });
+  }
+
+  join(id: string, roomId: unknown): string | undefined {
+    const player = this.players.get(id);
+    if (!player) return "先に名前を登録してください。";
+    if (this.findRoom(id)) return "既にルームに参加しています。";
+    const room = typeof roomId === "string" ? this.rooms.get(roomId) : undefined;
+    if (!room) return "ルームが見つかりません。";
+    if (room.players.length >= room.capacity) return "このルームは満員です。";
+    room.players.push(player);
+  }
+
+  leave(id: string): void {
+    const room = this.findRoom(id);
+    if (!room) return;
+    if (this.games.delete(room.id)) {
+      room.playing = false;
+      room.notice = "プレイヤーが退出したため、対局を終了しました。";
+      for (const player of room.players) {
+        if (this.disconnected.delete(player.id)) this.players.delete(player.id);
+      }
+      room.players = room.players.filter((player) => this.players.has(player.id));
+    }
+    room.players = room.players.filter((player) => player.id !== id);
+    if (room.players.length === 0) this.rooms.delete(room.id);
+    else if (room.hostId === id) room.hostId = room.players[0].id;
+  }
+
+  disconnect(id: string): boolean {
+    const room = this.findRoom(id);
+    if (room && this.games.has(room.id)) {
+      this.disconnected.add(id);
+      return true;
+    }
+    this.leave(id);
+    this.players.delete(id);
+    return false;
+  }
+
+  restore(id: string): boolean {
+    return this.disconnected.delete(id);
+  }
+
+  hasPlayer(id: string): boolean {
+    return this.players.has(id);
+  }
+
+  start(id: string): string | undefined {
+    const room = this.findRoom(id);
+    if (!room) return "ルームに参加してください。";
+    if (room.hostId !== id) return "対局を開始できるのはホストだけです。";
+    if (room.mode !== "combo") return "このモードの対局はまだ実装されていません。";
+    if (this.games.has(room.id)) return "対局は既に開始しています。";
+    if (room.players.length !== 2) return "2人揃うまでお待ちください。";
+    this.games.set(room.id, new ComboGame([room.players[0], room.players[1]], room.settings.redFives));
+    room.playing = true;
+    delete room.notice;
+  }
+
+  discard(id: string, index: unknown, revision: unknown, riichi: unknown = false): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.games.get(room.id);
+    if (!room || !game) return "対局が見つかりません。";
+    return game.discard(id, index, revision, room.players.some((player) => this.disconnected.has(player.id)), riichi);
+  }
+
+  tsumo(id: string, revision: unknown): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.games.get(room.id);
+    if (!room || !game) return "対局が見つかりません。";
+    return game.tsumo(id, revision, room.players.some((player) => this.disconnected.has(player.id)));
+  }
+
+  respond(id: string, seat: unknown, choice: unknown, revision: unknown): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.games.get(room.id);
+    if (!room || !game) return "対局が見つかりません。";
+    return game.respond(id, seat, choice, revision, room.players.some((player) => this.disconnected.has(player.id)));
+  }
+
+  kan(id: string, kind: unknown, tile: unknown, revision: unknown): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.games.get(room.id);
+    if (!room || !game) return "対局が見つかりません。";
+    return game.kan(id, kind, tile, revision, room.players.some((player) => this.disconnected.has(player.id)));
+  }
+
+  gameView(id: string): ComboView | null {
+    const room = this.findRoom(id);
+    const game = room && this.games.get(room.id);
+    if (!room || !game) return null;
+    return game.view(id, room.players.filter((player) => this.disconnected.has(player.id)).map((player) => player.id));
+  }
+
+  end(id: string): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.games.get(room.id);
+    if (!room || !game) return "対局が見つかりません。";
+    if (room.hostId !== id) return "待機画面に戻せるのはホストだけです。";
+    if (room.players.some((player) => this.disconnected.has(player.id))) return "プレイヤーの復帰を待っています。";
+    if (!game.view(id, []).finished) return "対局はまだ終了していません。";
+    this.games.delete(room.id);
+    room.playing = false;
+    room.notice = "対局が終了しました。";
+  }
+
+  snapshot(): Room[] {
+    return Array.from(this.rooms.values());
+  }
+
+  private findRoom(id: string): Room | undefined {
+    return this.snapshot().find((room) => room.players.some((player) => player.id === id));
+  }
+}
+

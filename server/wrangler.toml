@@ -1,0 +1,25 @@
+name = "shigers-mahjong-server"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# C++ エンジン (engine/) を Emscripten で WebAssembly 化したモジュール。
+# ビルド後に有効化する:
+# [[rules]]
+# type = "CompiledWasm"
+# globs = ["**/*.wasm"]
+
+[[durable_objects.bindings]]
+name = "MATCH_TABLES"
+class_name = "MatchTable"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "LobbyServer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MatchTable"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["LobbyServer"]
