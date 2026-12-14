@@ -1,6 +1,7 @@
 import { getMode, type ModeId } from "../../web/src/modes";
 import { RAISE_STAKES } from "../../web/src/raise";
 import { ComboGame, type ComboView } from "./combo";
+import { StackGame, type StackView } from "./stack";
 
 export interface Player {
   id: string;
@@ -40,6 +41,7 @@ export class Lobby {
   private readonly players = new Map<string, Player>();
   private readonly rooms = new Map<string, Room>();
   private readonly games = new Map<string, ComboGame>();
+  private readonly stackGames = new Map<string, StackGame>();
   private readonly disconnected = new Set<string>();
 
   register(id: string, name: unknown): string | undefined {
@@ -82,7 +84,7 @@ export class Lobby {
   leave(id: string): void {
     const room = this.findRoom(id);
     if (!room) return;
-    if (this.games.delete(room.id)) {
+    if (this.games.delete(room.id) || this.stackGames.delete(room.id)) {
       room.playing = false;
       room.notice = "プレイヤーが退出したため、対局を終了しました。";
       for (const player of room.players) {
@@ -97,7 +99,7 @@ export class Lobby {
 
   disconnect(id: string): boolean {
     const room = this.findRoom(id);
-    if (room && this.games.has(room.id)) {
+    if (room && (this.games.has(room.id) || this.stackGames.has(room.id))) {
       this.disconnected.add(id);
       return true;
     }
@@ -118,10 +120,11 @@ export class Lobby {
     const room = this.findRoom(id);
     if (!room) return "ルームに参加してください。";
     if (room.hostId !== id) return "対局を開始できるのはホストだけです。";
-    if (room.mode !== "combo") return "このモードの対局はまだ実装されていません。";
-    if (this.games.has(room.id)) return "対局は既に開始しています。";
-    if (room.players.length !== 2) return "2人揃うまでお待ちください。";
-    this.games.set(room.id, new ComboGame([room.players[0], room.players[1]], room.settings.redFives, undefined, room.settings.abortiveDraws));
+    if (room.mode !== "combo" && room.mode !== "stack") return "このモードの対局はまだ実装されていません。";
+    if (this.games.has(room.id) || this.stackGames.has(room.id)) return "対局は既に開始しています。";
+    if (room.players.length !== room.capacity) return "プレイヤーが揃うまでお待ちください。";
+    if (room.mode === "stack") this.stackGames.set(room.id, new StackGame([...room.players], room.settings.redFives));
+    else this.games.set(room.id, new ComboGame([room.players[0], room.players[1]], room.settings.redFives, undefined, room.settings.abortiveDraws));
     room.playing = true;
     delete room.notice;
   }
@@ -168,14 +171,37 @@ export class Lobby {
     return game.view(id, room.players.filter((player) => this.disconnected.has(player.id)).map((player) => player.id));
   }
 
+  stackView(id: string): StackView | null {
+    const room = this.findRoom(id);
+    const game = room && this.stackGames.get(room.id);
+    if (!room || !game) return null;
+    return game.view(id, room.players.filter((player) => this.disconnected.has(player.id)).map((player) => player.id));
+  }
+
+  swapStack(id: string, from: unknown, to: unknown, revision: unknown): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.stackGames.get(room.id);
+    if (!room || !game) return "山積みが見つかりません。";
+    return game.swap(id, from, to, revision, room.players.some((player) => this.disconnected.has(player.id)));
+  }
+
+  confirmStack(id: string, revision: unknown): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.stackGames.get(room.id);
+    if (!room || !game) return "山積みが見つかりません。";
+    return game.confirm(id, revision, room.players.some((player) => this.disconnected.has(player.id)));
+  }
+
   end(id: string): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
-    if (!room || !game) return "対局が見つかりません。";
+    const stack = room && this.stackGames.get(room.id);
+    if (!room || (!game && !stack)) return "対局が見つかりません。";
     if (room.hostId !== id) return "待機画面に戻せるのはホストだけです。";
     if (room.players.some((player) => this.disconnected.has(player.id))) return "プレイヤーの復帰を待っています。";
-    if (!game.view(id, []).finished) return "対局はまだ終了していません。";
+    if (game && !game.view(id, []).finished || stack && stack.view(id, []).phase !== "dealt") return "対局はまだ終了していません。";
     this.games.delete(room.id);
+    this.stackGames.delete(room.id);
     room.playing = false;
     room.notice = "対局が終了しました。";
   }

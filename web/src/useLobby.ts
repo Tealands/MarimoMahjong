@@ -3,12 +3,14 @@ import type { Player, Room } from "../../server/src/lobby";
 import type { TableSettings } from "./tableSettings";
 import type { ModeId } from "./modes";
 import type { ComboView } from "../../server/src/combo";
+import type { StackView } from "../../server/src/stack";
 import { gameSounds, playSounds } from "./sounds";
 
 type ServerMessage =
   | { type: "registered"; player: Player; token: string }
   | { type: "rooms"; rooms: Room[] }
   | { type: "game"; game: ComboView | null }
+  | { type: "stack"; stack: StackView | null }
   | { type: "error"; reason: string; code?: string };
 
 const RESUME_KEY = "shigers-combo-resume";
@@ -17,10 +19,12 @@ export function useLobby() {
   const socketRef = useRef<WebSocket | null>(null);
   const tokenRef = useRef<string | null>(null);
   const gameRef = useRef<ComboView | null>(null);
+  const stackRef = useRef<StackView | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [player, setPlayer] = useState<Player | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [game, setGame] = useState<ComboView | null>(null);
+  const [stack, setStack] = useState<StackView | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
@@ -53,7 +57,12 @@ export function useLobby() {
         gameRef.current = message.game;
         setGame(message.game);
         if (message.game && tokenRef.current) sessionStorage.setItem(RESUME_KEY, tokenRef.current);
-        else sessionStorage.removeItem(RESUME_KEY);
+        else if (!stackRef.current) sessionStorage.removeItem(RESUME_KEY);
+      } else if (message.type === "stack") {
+        stackRef.current = message.stack;
+        setStack(message.stack);
+        if (message.stack && tokenRef.current) sessionStorage.setItem(RESUME_KEY, tokenRef.current);
+        else if (!gameRef.current) sessionStorage.removeItem(RESUME_KEY);
       } else if (message.type === "error") {
         setError(message.reason);
         if (message.code === "session-expired") {
@@ -68,7 +77,7 @@ export function useLobby() {
       socketRef.current = null;
       setConnected(false);
       const token = sessionStorage.getItem(RESUME_KEY);
-      if (!expired && token && (gameRef.current || resumeToken)) {
+      if (!expired && token && (gameRef.current || stackRef.current || resumeToken)) {
         setError("接続が切れました。再接続しています。");
         timerRef.current = setTimeout(() => connect(undefined, token), 1500);
         return;
@@ -77,7 +86,9 @@ export function useLobby() {
       setPlayer(null);
       setRooms([]);
       gameRef.current = null;
+      stackRef.current = null;
       setGame(null);
+      setStack(null);
       setError((current) => current || "サーバーとの接続が切れました。もう一度参加してください。");
     };
   }
@@ -104,12 +115,15 @@ export function useLobby() {
   }
 
   return {
-    player, rooms, game, connecting, connected, error, connect,
+    player, rooms, game, stack, connecting, connected, error, connect,
     create: (name: string, settings: TableSettings, mode: ModeId, capacity: number, raiseStake?: number) =>
       send({ type: "create", name, settings, mode, capacity, raiseStake }),
     join: (roomId: string) => send({ type: "join", roomId }),
     leave: () => send({ type: "leave" }),
     start: () => send({ type: "start" }),
+    stackSwap: (from: number, to: number, revision: number) => send({ type: "stackSwap", from, to, revision }),
+    stackConfirm: (revision: number) => send({ type: "stackConfirm", revision }),
+    stackTick: () => send({ type: "stackTick" }),
     discard: (index: number, revision: number, riichi = false) => send({ type: "discard", index, revision, riichi }),
     call: (seat: number, choice: number | null, revision: number) => send({ type: "call", seat, choice, revision }),
     kan: (kind: "ankan" | "kakan", tile: number, revision: number) => send({ type: "kan", kind, tile, revision }),

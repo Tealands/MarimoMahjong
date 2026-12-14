@@ -1,0 +1,34 @@
+.stack-content { max-width: 1000px; margin: auto; padding: 28px 0; color: #d3e6c6; }
+.stack-content h1 { font-size: 22px; }
+.stack-content h2 { font-size: 14px; }
+.stack-content p { font-size: 13px; line-height: 1.6; }
+.stack-other-walls { display: flex; flex-wrap: wrap; gap: 16px; }
+.stack-other, .stack-own { min-width: 0; padding: 16px; border: 1px solid var(--line); background: #15241f; }
+.stack-other { flex: 1 1 220px; }
+.stack-own { margin-top: 20px; }
+.stack-wall { display: grid; gap: 3px; width: 100%; }
+.stack-back, .stack-tile { width: 100%; aspect-ratio: 5 / 7; min-width: 0; }
+.stack-back { display: block; object-fit: cover; border-radius: 2px; }
+.stack-empty { width: 100%; aspect-ratio: 5 / 7; }
+.stack-tile { cursor: pointer; border-radius: 2px; }
+.stack-tile[aria-pressed="true"] { outline: 2px solid #d5efbd; outline-offset: 1px; }
+.stack-tile:disabled { cursor: default; }
+.stack-confirm { margin-top: 20px; }
+.stack-dealt-walls { margin-top: 16px; }
+.stack-dealt-walls .stack-other { flex-basis: 180px; }
+.stack-dealt-walls h2 { color: #d3e6c6; font-size: 11px; }
+.stack-own-tile { cursor: default; }
+.stack-own-tile:hover { transform: none; box-shadow: 0 .35cqw 0 #b5b4a1, 0 .5cqw .7cqw #10251c88; }
+.stack-board-hand { position: absolute; display: flex; gap: .2cqw; }
+.stack-board-hand-top { top: 5%; left: 50%; transform: translateX(-50%) rotate(180deg); }
+.stack-board-hand-left, .stack-board-hand-right { top: 50%; flex-direction: column; transform: translateY(-50%); }
+.stack-board-hand-left { left: 3.5%; }
+.stack-board-hand-right { right: 3.5%; }
+.stack-board-back, .stack-board-tile { width: 3.2cqw; height: 4.4cqw; }
+.stack-board-back { display: block; object-fit: cover; border-radius: .25cqw; }
+.stack-board-hand-left .stack-board-back, .stack-board-hand-right .stack-board-back,
+.stack-board-hand-left .stack-board-tile, .stack-board-hand-right .stack-board-tile { width: 4.4cqw; height: 3.2cqw; }
+.stack-board-face { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.stack-board-hand-left .stack-board-face, .stack-board-hand-right .stack-board-face { width: 3.2cqw; height: 4.4cqw; }
+.stack-board-hand-left .stack-board-face { transform: rotate(90deg); }
+.stack-board-hand-right .stack-board-face { transform: rotate(-90deg); }

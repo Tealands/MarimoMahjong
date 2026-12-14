@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import GameScreen from "./GameScreen";
 import WaitingScreen from "./WaitingScreen";
 import ComboScreen from "./ComboScreen";
+import StackScreen from "./StackScreen";
 import TileFace from "./TileFace";
 import { getRaiseBonusHan, RAISE_STAKES } from "./raise";
-import { getMode, modes, type ModeId } from "./modes";
+import { getMode, modeForCapacity, selectableModes, type ModeId } from "./modes";
 import { useLobby } from "./useLobby";
 import { playSounds } from "./sounds";
 import { startBgm, type BgmScene } from "./bgm";
@@ -62,11 +63,11 @@ function App() {
       document.removeEventListener("change", onChange, true);
     };
   }, []);
-  const activeMode = modes.find((mode) => mode.id === selectedMode)!;
+  const activeMode = selectableModes.find((mode) => mode.id === selectedMode)!;
   const capacity = activeMode.capacities.length === 1 ? activeMode.capacities[0] : selectedCapacity;
-  const isSanma = selectedMode === "three" || ((selectedMode === "stack" || selectedMode === "raise") && capacity === 3);
+  const isSanma = (selectedMode === "four" || selectedMode === "stack" || selectedMode === "raise") && capacity === 3;
   const currentRoom = lobby.rooms.find((room) => room.players.some((player) => player.id === lobby.player?.id));
-  const bgmScene: BgmScene = showGamePreview || (currentRoom && lobby.player && lobby.game) ? "game" :
+  const bgmScene: BgmScene = showGamePreview || (currentRoom && lobby.player && (lobby.game || lobby.stack)) ? "game" :
     currentRoom && lobby.player ? "waiting" : "opening";
 
   useEffect(() => startBgm(bgmScene), [bgmScene]);
@@ -89,6 +90,9 @@ function App() {
   }
   if (currentRoom && lobby.player && lobby.game) {
     return <ComboScreen room={currentRoom} player={lobby.player} game={lobby.game} connected={lobby.connected} error={lobby.error} onDiscard={lobby.discard} onCall={lobby.call} onKan={lobby.kan} onTsumo={lobby.tsumo} onAbortNineTerminals={lobby.abortNineTerminals} onLeave={lobby.leave} onEnd={lobby.end} />;
+  }
+  if (currentRoom && lobby.player && lobby.stack) {
+    return <StackScreen room={currentRoom} player={lobby.player} stack={lobby.stack} connected={lobby.connected} error={lobby.error} onSwap={lobby.stackSwap} onConfirm={lobby.stackConfirm} onTick={lobby.stackTick} onLeave={lobby.leave} onEnd={lobby.end} />;
   }
   if (currentRoom && lobby.player) {
     return <WaitingScreen room={currentRoom} player={lobby.player} error={lobby.error} onBack={lobby.leave} onStart={lobby.start} />;
@@ -117,7 +121,7 @@ function App() {
             自分だけの卓を選んで、勝負を始めよう。
           </p>
           <div className="hero-meta">
-            <span><b>06</b> GAME MODES</span>
+            <span><b>{String(selectableModes.length).padStart(2, "0")}</b> GAME MODES</span>
             <i />
             <span>M-LEAGUE RULESET</span>
           </div>
@@ -174,14 +178,14 @@ function App() {
           <p className="section-note">ALL MODES · M-LEAGUE RULES</p>
         </div>
         <div className="mode-grid">
-          {modes.map((mode) => (
+          {selectableModes.map((mode, index) => (
             <button
               className={`mode-card ${selectedMode === mode.id ? "selected" : ""}`}
               key={mode.id}
               onClick={() => setSelectedMode(mode.id)}
               aria-pressed={selectedMode === mode.id}
             >
-              <span className="mode-number">{mode.number}</span>
+              <span className="mode-number">{String(index + 1).padStart(2, "0")}</span>
               <span className="mode-icon" aria-hidden="true">{mode.icon}</span>
               <span className="mode-title">{mode.title}</span>
               <span className="mode-description">{mode.description}</span>
@@ -263,7 +267,7 @@ function App() {
         <label className="lobby-room-name">ルーム名
           <input value={roomName} onChange={(event) => { setRoomName(event.target.value); saveName(ROOM_NAME_KEY, event.target.value); }} maxLength={30} placeholder="ルーム名を入力" />
         </label>
-        <button className="create-button" disabled={!lobby.player || !roomName.trim()} onClick={() => lobby.create(roomName, settings, selectedMode, capacity, selectedMode === "raise" ? raiseStake : undefined)}>
+        <button className="create-button" disabled={!lobby.player || !roomName.trim()} onClick={() => lobby.create(roomName, settings, modeForCapacity(selectedMode, capacity), capacity, selectedMode === "raise" ? raiseStake : undefined)}>
           <span>対局ルームを作成</span>
           <span aria-hidden="true">→</span>
         </button>

@@ -36,3 +36,16 @@ export type ModeId = (typeof modes)[number]["id"];
 export function getMode(id: unknown): (typeof modes)[number] | undefined {
   return modes.find((mode) => mode.id === id);
 }
+
+export const selectableModes = [
+  {
+    id: "four", title: "通常麻雀",
+    description: "三人麻雀・四人麻雀で卓を囲もう。",
+    players: "3 / 4 PLAYERS", icon: "麻", capacities: [3, 4],
+  },
+  ...modes.filter((mode) => mode.id !== "four" && mode.id !== "three"),
+] as const;
+
+export function modeForCapacity(mode: ModeId, capacity: number): ModeId {
+  return mode === "four" && capacity === 3 ? "three" : mode;
+}

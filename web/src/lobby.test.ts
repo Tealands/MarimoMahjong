@@ -5,6 +5,7 @@ import { Lobby, type Room } from "../../server/src/lobby";
 import { M_LEAGUE_DEFAULTS } from "./tableSettings";
 import WaitingScreen from "./WaitingScreen";
 import App from "./App";
+import { modeForCapacity } from "./modes";
 
 describe("saved names", () => {
   afterEach(() => {
@@ -21,6 +22,19 @@ describe("saved names", () => {
     expect(html).toContain('value="Table"');
   });
 
+  it("offers a single normal-mahjong card and a three/four-player selector", () => {
+    vi.stubGlobal("localStorage", { getItem: () => null });
+    const html = renderToStaticMarkup(createElement(App));
+    expect(html).toContain('<span class="mode-title">通常麻雀</span>');
+    expect(html).not.toContain('<span class="mode-title">三人麻雀</span>');
+    expect(html).not.toContain('<span class="mode-title">四人麻雀</span>');
+    const setup = html.slice(html.indexOf('class="setup-bar"'));
+    expect(setup).toContain("参加人数");
+    expect(setup).toContain('<option value="3">3人</option>');
+    expect(setup).toContain('<option value="4" selected="">4人</option>');
+    expect(html).not.toContain("北抜き");
+  });
+
   it("reports when saved names cannot be read", () => {
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("storage unavailable"); } });
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -30,6 +44,21 @@ describe("saved names", () => {
 });
 
 describe("lobby", () => {
+  it.each([[3, "three"], [4, "four"]] as const)("creates normal mahjong for %i players as %s", (capacity, expectedMode) => {
+    const lobby = new Lobby();
+    lobby.register("1", "Player");
+    const mode = modeForCapacity("four", capacity);
+    expect(mode).toBe(expectedMode);
+    expect(lobby.create("1", "room", "Room", M_LEAGUE_DEFAULTS, mode, capacity, undefined)).toBeUndefined();
+    const room = lobby.snapshot()[0];
+    expect(room).toMatchObject({ mode: expectedMode, capacity });
+    const html = renderToStaticMarkup(createElement(WaitingScreen, {
+      room, player: room.players[0], error: "", onBack: () => {}, onStart: () => {},
+    }));
+    expect(html).toContain(capacity === 3 ? "三人麻雀" : "四人麻雀");
+    expect(html.includes("北抜き")).toBe(capacity === 3);
+  });
+
   it("registers players and synchronizes room membership and host succession", () => {
     const lobby = new Lobby();
     expect(lobby.register("1", " Alice ")).toBeUndefined();

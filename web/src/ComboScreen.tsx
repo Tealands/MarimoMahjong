@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
-import { RED_FIVES, tileType, type ComboView } from "../../server/src/combo";
+import { tileType, type ComboView } from "../../server/src/combo";
 import type { Player, Room } from "../../server/src/lobby";
-import TileFace, { type TileData } from "./TileFace";
+import TileFace from "./TileFace";
+import { tileData } from "./tileData";
 import "./game.css";
 import "./combo.css";
 
 const winds = ["東", "南", "西", "北"];
-const numbers = ["一", "二", "三", "四", "五", "六", "七", "八", "九"];
-const honors = ["東", "南", "西", "北", "白", "發", "中"];
 const positions = ["bottom", "right", "top", "left"] as const;
 const handKeys = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal", "IntlYen"];
 const callNames = { chi: "チー", pon: "ポン", kan: "カン", ankan: "暗カン", kakan: "加カン", ron: "ロン" } as const;
@@ -16,25 +15,6 @@ type Action = { seat: number; revision: number; kind: "riichi" | "pon" | "chi" |
 const actionKeys: Record<string, Action["kind"] | undefined> = {
   KeyU: "riichi", KeyI: "pon", KeyO: "chi", KeyP: "kan", KeyJ: "ron", KeyK: "tsumo", KeyN: "pass",
 };
-
-function tileData(tile: number): TileData {
-  if (!Number.isInteger(tile) || tile < 0 || tile > RED_FIVES[RED_FIVES.length - 1]) {
-    throw new Error(`Unknown tile: ${tile}`);
-  }
-  const base = tileType(tile);
-  const red = base !== tile;
-  if (base >= 27) return { suit: "honor", value: honors[base - 27], label: honors[base - 27] };
-  const number = base % 9;
-  const suit = Math.floor(base / 9);
-  const prefix = red ? "赤" : "";
-  if (suit === 0) return { suit: "man", value: numbers[number], label: `${prefix}${numbers[number]}萬`, red };
-  return {
-    suit: suit === 1 ? "pin" : "sou",
-    value: String(number + 1),
-    label: `${prefix}${numbers[number]}${suit === 1 ? "筒" : "索"}`,
-    red,
-  };
-}
 
 export default function ComboScreen({ room, player, game, connected, error, onDiscard, onCall, onKan, onTsumo, onAbortNineTerminals, onLeave, onEnd }: {
   room: Room;

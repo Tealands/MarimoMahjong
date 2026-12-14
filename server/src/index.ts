@@ -116,6 +116,16 @@ export class LobbyServer implements DurableObject {
           break;
         case "start":
           error = id ? this.lobby.start(id) : "先に名前を登録してください。";
+          if (!error && id && this.lobby.stackView(id)) setTimeout(() => this.broadcast(), 30_000);
+          break;
+        case "stackSwap":
+          error = id ? this.lobby.swapStack(id, data.from, data.to, data.revision) : "先に名前を登録してください。";
+          break;
+        case "stackConfirm":
+          error = id ? this.lobby.confirmStack(id, data.revision) : "先に名前を登録してください。";
+          break;
+        case "stackTick":
+          if (!id || !this.lobby.stackView(id)) error = "山積みが見つかりません。";
           break;
         case "discard":
           error = id ? this.lobby.discard(id, data.index, data.revision, data.riichi) : "先に名前を登録してください。";
@@ -160,6 +170,7 @@ export class LobbyServer implements DurableObject {
       if (id && socket.readyState === WebSocket.OPEN) {
         socket.send(data);
         socket.send(JSON.stringify({ type: "game", game: this.lobby.gameView(id) }));
+        socket.send(JSON.stringify({ type: "stack", stack: this.lobby.stackView(id) }));
       }
     }
   }

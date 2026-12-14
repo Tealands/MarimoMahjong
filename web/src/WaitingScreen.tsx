@@ -79,8 +79,8 @@ export default function WaitingScreen({ room, player, error, onBack, onStart }: 
               ))}
             </div>
             <div className="waiting-start">
-              <button type="button" data-sound="none" disabled={room.mode !== "combo" || room.players.length !== room.capacity || room.hostId !== player.id} onClick={onStart}>対局を開始 <span aria-hidden="true">→</span></button>
-              <p>{room.mode !== "combo" ? "このモードの対局は今後実装予定です。" : room.hostId !== player.id ? "ホストの開始をお待ちください。" : room.players.length !== room.capacity ? "2人揃うと開始できます。" : "コンビ麻雀を開始できます。"}</p>
+              <button type="button" data-sound="none" disabled={(room.mode !== "combo" && room.mode !== "stack") || room.players.length !== room.capacity || room.hostId !== player.id} onClick={onStart}>{room.mode === "stack" ? "山積みを開始" : "対局を開始"} <span aria-hidden="true">→</span></button>
+              <p>{room.mode !== "combo" && room.mode !== "stack" ? "このモードの対局は今後実装予定です。" : room.hostId !== player.id ? "ホストの開始をお待ちください。" : room.players.length !== room.capacity ? `${room.capacity}人揃うと開始できます。` : room.mode === "stack" ? "山積みを開始できます。対局は未実装です。" : "コンビ麻雀を開始できます。"}</p>
             </div>
           </aside>
         </div>
