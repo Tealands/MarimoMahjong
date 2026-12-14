@@ -121,7 +121,7 @@ export class Lobby {
     if (room.mode !== "combo") return "このモードの対局はまだ実装されていません。";
     if (this.games.has(room.id)) return "対局は既に開始しています。";
     if (room.players.length !== 2) return "2人揃うまでお待ちください。";
-    this.games.set(room.id, new ComboGame([room.players[0], room.players[1]], room.settings.redFives));
+    this.games.set(room.id, new ComboGame([room.players[0], room.players[1]], room.settings.redFives, undefined, room.settings.abortiveDraws));
     room.playing = true;
     delete room.notice;
   }
@@ -138,6 +138,13 @@ export class Lobby {
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
     return game.tsumo(id, revision, room.players.some((player) => this.disconnected.has(player.id)));
+  }
+
+  abortNineTerminals(id: string, revision: unknown): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.games.get(room.id);
+    if (!room || !game) return "対局が見つかりません。";
+    return game.abortNineTerminals(id, revision, room.players.some((player) => this.disconnected.has(player.id)));
   }
 
   respond(id: string, seat: unknown, choice: unknown, revision: unknown): string | undefined {

@@ -28,6 +28,7 @@ type PendingCalls = {
   responses: Map<number, CallOption | null>;
 };
 type SelfKan = { kind: "ankan" | "kakan"; tile: number };
+type AbortiveDraw = { reason: "nineTerminals" | "fourRiichi" | "fourWinds" | "fourKans"; seat: number | null };
 
 export interface ComboView {
   seats: {
@@ -44,12 +45,16 @@ export interface ComboView {
   }[];
   turn: number;
   revision: number;
+  remainingTiles: number;
+  doraIndicators: number[];
   finished: boolean;
   disconnected: string[];
   calls: { from: number; tile: number; source: "discard" | "kan"; options: { seat: number; choices: CallOption[] }[] } | null;
   selfKans: SelfKan[];
   riichiDiscards: number[];
   canTsumo: boolean;
+  canAbortNineTerminals: boolean;
+  abortiveDraw: AbortiveDraw | null;
   result: { kind: "ron" | "tsumo"; winners: number[]; from: number | null; tile: number } | null;
   event: { type: "discard" | "call" | "draw" | "pass" | "ron" | "tsumo"; drawn: boolean } | null;
 }
@@ -68,6 +73,7 @@ function combinations(indices: number[], count: number): number[][] {
 
 export class ComboGame {
   private readonly wall: number[];
+  private readonly deadWall: number[];
   private readonly seats: Seat[];
   private turn = 0;
   private revision = 0;
@@ -75,8 +81,10 @@ export class ComboGame {
   private pending: PendingCalls | null = null;
   private event: ComboView["event"] = null;
   private result: ComboView["result"] = null;
+  private abortiveDraw: AbortiveDraw | null = null;
+  private interrupted = false;
 
-  constructor(private readonly players: [Player, Player], redFives: boolean, randomIndex = randomBelow) {
+  constructor(private readonly players: [Player, Player], redFives: boolean, randomIndex = randomBelow, private readonly abortiveDraws = false) {
     this.wall = Array.from({ length: 136 }, (_, index) => Math.floor(index / 4));
     if (redFives) {
       RED_FIVES.forEach((tile, index) => { this.wall[FIVE_TYPES[index] * 4] = tile; });
@@ -85,6 +93,7 @@ export class ComboGame {
       const j = randomIndex(i + 1);
       [this.wall[i], this.wall[j]] = [this.wall[j], this.wall[i]];
     }
+    this.deadWall = this.wall.splice(0, 14);
     this.seats = [players[0], players[0], players[1], players[1]].map((player) => ({
       playerId: player.id,
       hand: this.wall.splice(-13).sort(sortTiles),
@@ -131,13 +140,15 @@ export class ComboGame {
     for (let distance = 1; distance < 4; distance++) {
       const index = (this.turn + distance) % 4;
       const choices = this.callOptions(index, discarded, distance === 1);
+      if (this.mustAbortAfterDiscard()) {
+        const ron = choices.filter((choice) => choice.kind === "ron");
+        if (ron.length) options.set(index, ron);
+        continue;
+      }
       if (choices.length) options.set(index, choices);
     }
     if (options.size) this.pending = { from: this.turn, tile: discarded, options, responses: new Map() };
-    else if (this.wall.length) {
-      this.nextDraw();
-      this.event.drawn = true;
-    } else this.finished = true;
+    else this.finishDiscard();
   }
 
   respond(playerId: string, seatIndex: unknown, choice: unknown, revision: unknown, paused: boolean): string | undefined {
@@ -180,6 +191,7 @@ export class ComboGame {
   }
 
   private completeKan(option: SelfKan): void {
+    this.interrupted = true;
     const seat = this.seats[this.turn];
     if (seat.drawn !== null) {
       seat.hand.push(seat.drawn);
@@ -195,7 +207,7 @@ export class ComboGame {
       meld.tiles.push(...tiles);
     }
     seat.hand.sort(sortTiles);
-    seat.drawn = this.draw();
+    seat.drawn = this.drawReplacement();
     this.event = { type: "call", drawn: true };
   }
 
@@ -211,12 +223,24 @@ export class ComboGame {
     this.event = { type: "tsumo", drawn: false };
   }
 
+  abortNineTerminals(playerId: string, revision: unknown, paused: boolean): string | undefined {
+    if (paused) return "接続が切れたプレイヤーの復帰を待っています。";
+    if (revision !== this.revision) return "対局状態が更新されています。";
+    if (this.finished || this.pending || this.seats[this.turn].playerId !== playerId || !this.canAbortNineTerminals()) {
+      return "九種九牌を宣言できません。";
+    }
+    this.abortiveDraw = { reason: "nineTerminals", seat: this.turn };
+    this.finished = true;
+    this.revision++;
+    this.event = null;
+  }
+
   view(playerId: string, disconnected: string[]): ComboView {
     const pending = this.pending;
     return {
       seats: this.seats.map((seat, index) => {
         const own = seat.playerId === playerId;
-        const revealed = own || Boolean(this.result?.winners.includes(index));
+        const revealed = own || Boolean(this.result?.winners.includes(index)) || this.abortiveDraw?.seat === index;
         return {
           player: this.players[index < 2 ? 0 : 1],
           hand: revealed ? [...seat.hand] : null,
@@ -236,6 +260,8 @@ export class ComboGame {
       }),
       turn: this.turn,
       revision: this.revision,
+      remainingTiles: this.wall.length,
+      doraIndicators: Array.from({ length: 1 + this.kanCount() }, (_, index) => this.deadWall[4 + index * 2]),
       finished: this.finished,
       disconnected: [...disconnected],
       calls: pending ? {
@@ -249,6 +275,8 @@ export class ComboGame {
       riichiDiscards: !pending && !this.finished && this.seats[this.turn].playerId === playerId ? this.riichiOptions() : [],
       canTsumo: !pending && !this.finished && this.seats[this.turn].playerId === playerId &&
         this.seats[this.turn].drawn !== null && isWinningHand([...this.seats[this.turn].hand, this.seats[this.turn].drawn!], this.seats[this.turn].melds.length),
+      canAbortNineTerminals: !pending && !this.finished && this.seats[this.turn].playerId === playerId && this.canAbortNineTerminals(),
+      abortiveDraw: this.abortiveDraw ? { ...this.abortiveDraw } : null,
       result: this.result ? { ...this.result, winners: [...this.result.winners] } : null,
       event: this.event ? { ...this.event } : null,
     };
@@ -344,13 +372,8 @@ export class ComboGame {
         this.completeKan(pending.kan);
         return;
       }
-      if (this.wall.length) {
-        this.nextDraw();
-        this.event = { type: "draw", drawn: true };
-      } else {
-        this.finished = true;
-        this.event = { type: "pass", drawn: false };
-      }
+      this.event = { type: "pass", drawn: false };
+      this.finishDiscard();
       return;
     }
     const [seatIndex, choice] = calls[0];
@@ -366,15 +389,46 @@ export class ComboGame {
     tiles.splice(calledIndex, 0, pending.tile);
     if (choice.kind === "ron") throw new Error("Ron was not resolved");
     seat.melds.push({ kind: choice.kind, tiles, from: pending.from, calledIndex });
+    this.interrupted = true;
     seat.forbidden = choice.forbidden;
     this.turn = seatIndex;
-    if (choice.kind === "kan") seat.drawn = this.draw();
+    if (choice.kind === "kan") seat.drawn = this.drawReplacement();
     this.event = { type: "call", drawn: choice.kind === "kan" };
   }
 
   private nextDraw(): void {
     this.turn = (this.turn + 1) % this.seats.length;
     this.seats[this.turn].drawn = this.draw();
+  }
+
+  private canAbortNineTerminals(): boolean {
+    const seat = this.seats[this.turn];
+    if (!this.abortiveDraws || this.interrupted || seat.discards.length || seat.drawn === null) return false;
+    const terminals = [...seat.hand, seat.drawn].map(tileType).filter((tile) => tile >= 27 || tile % 9 === 0 || tile % 9 === 8);
+    return new Set(terminals).size >= 9;
+  }
+
+  private mustAbortAfterDiscard(): AbortiveDraw["reason"] | null {
+    if (!this.abortiveDraws) return null;
+    if (this.seats.every((seat) => seat.riichi)) return "fourRiichi";
+    if (this.kanCount() === 4 && this.seats.filter((seat) => seat.melds.some((meld) =>
+      meld.kind === "kan" || meld.kind === "ankan" || meld.kind === "kakan")).length > 1) return "fourKans";
+    return null;
+  }
+
+  private finishDiscard(): void {
+    const first = this.seats[0].discards[0];
+    const fourWinds = !this.interrupted && first >= 27 && first <= 30 &&
+      this.seats.every((seat) => seat.discards.length === 1 && seat.discards[0] === first);
+    const reason = this.mustAbortAfterDiscard() ?? (this.abortiveDraws && fourWinds ? "fourWinds" : null);
+    if (reason) {
+      this.abortiveDraw = { reason, seat: null };
+      this.finished = true;
+    } else if (this.wall.length) {
+      this.nextDraw();
+      if (this.event?.type === "discard") this.event.drawn = true;
+      else this.event = { type: "draw", drawn: true };
+    } else this.finished = true;
   }
 
   private kanCount(): number {
@@ -404,6 +458,15 @@ export class ComboGame {
   private draw(): number {
     const tile = this.wall.pop();
     if (tile === undefined) throw new Error("Cannot draw from an empty wall");
+    return tile;
+  }
+
+  private drawReplacement(): number {
+    const index = this.kanCount() - 1;
+    const replenishment = this.wall.shift();
+    if (index < 0 || index >= 4 || replenishment === undefined) throw new Error("Cannot draw a replacement tile");
+    const tile = this.deadWall[index];
+    this.deadWall[index] = replenishment;
     return tile;
   }
 }

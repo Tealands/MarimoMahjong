@@ -23,8 +23,8 @@ body {
     #101b1a;
 }
 
-button, select { font: inherit; }
-button:focus-visible, select:focus-visible, a:focus-visible {
+button, select, input { font: inherit; }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible {
   outline: 2px solid var(--green);
   outline-offset: 3px;
 }
@@ -132,6 +132,8 @@ h1 em { color: var(--green); font-style: normal; }
   border-radius: 50%;
 }
 .halo-two { width: 208px; height: 208px; border-color: rgba(183, 215, 158, 0.15); }
+.tile-image { display: block; width: 100%; height: 100%; }
+.tile-image-suited { object-fit: cover; }
 .hero-tile {
   position: absolute;
   display: grid;
@@ -141,11 +143,9 @@ h1 em { color: var(--green); font-style: normal; }
   border-radius: 5px;
   background: linear-gradient(140deg, #f3f0e2, #c8c8b7);
   box-shadow: 0 15px 40px rgba(0, 0, 0, 0.38);
-  color: #168251;
-  font: 600 58px "Noto Serif JP", serif;
 }
 .tile-back { transform: translate(-76px, -20px) rotate(-17deg); filter: brightness(0.7); }
-.tile-mid { transform: translate(60px, -5px) rotate(13deg); color: #b54d45; }
+.tile-mid { transform: translate(60px, -5px) rotate(13deg); }
 .tile-front { transform: translate(-4px, 17px) rotate(-3deg); }
 .hero-caption {
   position: absolute;
@@ -228,9 +228,43 @@ h2 { margin: 0; font: 500 23px "Noto Serif JP", serif; letter-spacing: 0.06em; }
 }
 .arrow { color: var(--green); font-size: 14px; }
 
+.lobby-section { padding: 38px 0 20px; }
+.lobby-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.lobby-form label, .lobby-room-name { display: flex; flex-direction: column; gap: 6px; color: #aeb9b0; font-size: 11px; }
+.lobby-form input, .lobby-room-name input { width: 220px; padding: 10px; border: 1px solid #52675a; background: #172321; color: #edf1e9; }
+.lobby-form p { flex-basis: 100%; margin: 0; color: #96a39b; font-size: 11px; }
+.lobby-identity, .lobby-empty { color: #aeb9b0; font-size: 12px; }
+.lobby-identity span { margin-left: 12px; overflow-wrap: anywhere; }
+.lobby-section h3 { margin-top: 24px; font-size: 14px; }
+.lobby-rooms { display: grid; gap: 8px; padding: 0; list-style: none; }
+.lobby-rooms li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); background: rgba(226, 238, 224, 0.035); }
+.lobby-rooms li div { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.lobby-rooms li span { color: #96a39b; font-size: 11px; }
+.lobby-rooms .create-button { min-width: 90px; justify-content: center; }
+.lobby-error { color: #ffb9ac; font-size: 12px; }
+.lobby-player-id { overflow-wrap: anywhere; }
+.create-button:not(:disabled) { cursor: pointer; }
+
+.settings-section { padding: 10px 0 27px; }
+.settings-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.setting-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: rgba(226, 238, 224, 0.035);
+  cursor: pointer;
+}
+.setting-row input[type="checkbox"] { margin-top: 2px; accent-color: #778f6a; }
+.setting-text { display: flex; flex-direction: column; gap: 3px; }
+.setting-label { font: 500 13px "Noto Serif JP", serif; }
+.setting-description { color: #8d9c94; font-size: 10px; }
+
 .setup-bar {
   min-height: 76px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 20px;
   padding: 12px 16px;
@@ -281,9 +315,10 @@ footer {
   .hero-art { min-height: 260px; }
   .halo { width: 220px; height: 220px; }
   .halo-two { width: 168px; height: 168px; }
-  .hero-tile { width: 76px; height: 105px; font-size: 49px; }
+  .hero-tile { width: 76px; height: 105px; }
   .section-note { display: none; }
   .mode-grid { grid-template-columns: repeat(2, 1fr); }
+  .settings-grid { grid-template-columns: repeat(2, 1fr); }
   .mode-card { min-height: 155px; padding: 14px; }
   .setup-bar { align-items: flex-start; flex-wrap: wrap; }
   .setup-selected { flex: 1; }
@@ -298,6 +333,7 @@ footer {
   .brand { font-size: 10px; gap: 8px; }
   .topbar-right { font-size: 8px; }
   .mode-grid { grid-template-columns: 1fr; }
+  .settings-grid { grid-template-columns: 1fr; }
   .mode-card { min-height: 140px; }
   .raise-setting { gap: 7px; }
 }

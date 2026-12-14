@@ -123,6 +123,9 @@ export class LobbyServer implements DurableObject {
         case "tsumo":
           error = id ? this.lobby.tsumo(id, data.revision) : "先に名前を登録してください。";
           break;
+        case "abortNineTerminals":
+          error = id ? this.lobby.abortNineTerminals(id, data.revision) : "先に名前を登録してください。";
+          break;
         case "call":
           error = id ? this.lobby.respond(id, data.seat, data.choice, data.revision) : "先に名前を登録してください。";
           break;

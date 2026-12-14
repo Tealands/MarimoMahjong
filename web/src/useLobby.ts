@@ -1,0 +1,120 @@
+import { useEffect, useRef, useState } from "react";
+import type { Player, Room } from "../../server/src/lobby";
+import type { TableSettings } from "./tableSettings";
+import type { ModeId } from "./modes";
+import type { ComboView } from "../../server/src/combo";
+import { gameSounds, playSounds } from "./sounds";
+
+type ServerMessage =
+  | { type: "registered"; player: Player; token: string }
+  | { type: "rooms"; rooms: Room[] }
+  | { type: "game"; game: ComboView | null }
+  | { type: "error"; reason: string; code?: string };
+
+const RESUME_KEY = "shigers-combo-resume";
+
+export function useLobby() {
+  const socketRef = useRef<WebSocket | null>(null);
+  const tokenRef = useRef<string | null>(null);
+  const gameRef = useRef<ComboView | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [player, setPlayer] = useState<Player | null>(null);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [game, setGame] = useState<ComboView | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [error, setError] = useState("");
+
+  function connect(name?: string, resumeToken?: string) {
+    if (socketRef.current) return;
+    setError("");
+    setConnecting(true);
+    const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(`${protocol}//${location.host}/lobby/ws`);
+    let registered = false;
+    let expired = false;
+    let skipResumeSounds = Boolean(resumeToken);
+    socketRef.current = socket;
+    socket.onopen = () => socket.send(JSON.stringify({ type: "register", name, token: resumeToken }));
+    socket.onmessage = (event: MessageEvent<string>) => {
+      const message = JSON.parse(event.data) as ServerMessage;
+      if (message.type === "registered") {
+        registered = true;
+        tokenRef.current = message.token;
+        setPlayer(message.player);
+        setConnected(true);
+        setConnecting(false);
+        setError("");
+      } else if (message.type === "rooms") {
+        setRooms(message.rooms);
+      } else if (message.type === "game") {
+        if (skipResumeSounds) skipResumeSounds = false;
+        else playSounds(...gameSounds(gameRef.current, message.game));
+        gameRef.current = message.game;
+        setGame(message.game);
+        if (message.game && tokenRef.current) sessionStorage.setItem(RESUME_KEY, tokenRef.current);
+        else sessionStorage.removeItem(RESUME_KEY);
+      } else if (message.type === "error") {
+        setError(message.reason);
+        if (message.code === "session-expired") {
+          expired = true;
+          sessionStorage.removeItem(RESUME_KEY);
+        }
+        if (!registered && socket.readyState === WebSocket.OPEN) socket.close();
+      }
+    };
+    socket.onclose = () => {
+      if (socketRef.current !== socket) return;
+      socketRef.current = null;
+      setConnected(false);
+      const token = sessionStorage.getItem(RESUME_KEY);
+      if (!expired && token && (gameRef.current || resumeToken)) {
+        setError("接続が切れました。再接続しています。");
+        timerRef.current = setTimeout(() => connect(undefined, token), 1500);
+        return;
+      }
+      setConnecting(false);
+      setPlayer(null);
+      setRooms([]);
+      gameRef.current = null;
+      setGame(null);
+      setError((current) => current || "サーバーとの接続が切れました。もう一度参加してください。");
+    };
+  }
+
+  useEffect(() => {
+    const token = sessionStorage.getItem(RESUME_KEY);
+    if (token) connect(undefined, token);
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      const socket = socketRef.current;
+      socketRef.current = null;
+      socket?.close();
+    };
+  }, []);
+
+  function send(message: object) {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      setError("サーバーに接続されていません。");
+      return;
+    }
+    setError("");
+    socket.send(JSON.stringify(message));
+  }
+
+  return {
+    player, rooms, game, connecting, connected, error, connect,
+    create: (name: string, settings: TableSettings, mode: ModeId, capacity: number, raiseStake?: number) =>
+      send({ type: "create", name, settings, mode, capacity, raiseStake }),
+    join: (roomId: string) => send({ type: "join", roomId }),
+    leave: () => send({ type: "leave" }),
+    start: () => send({ type: "start" }),
+    discard: (index: number, revision: number, riichi = false) => send({ type: "discard", index, revision, riichi }),
+    call: (seat: number, choice: number | null, revision: number) => send({ type: "call", seat, choice, revision }),
+    kan: (kind: "ankan" | "kakan", tile: number, revision: number) => send({ type: "kan", kind, tile, revision }),
+    tsumo: (revision: number) => send({ type: "tsumo", revision }),
+    abortNineTerminals: (revision: number) => send({ type: "abortNineTerminals", revision }),
+    end: () => send({ type: "end" }),
+  };
+}

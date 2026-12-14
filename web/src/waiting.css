@@ -1,0 +1,122 @@
+.waiting-page {
+  min-height: 100vh;
+  padding: 0 5%;
+  background: radial-gradient(ellipse at 38% 30%, #1b3229 0%, #101b1a 65%);
+}
+.waiting-header {
+  max-width: 1440px;
+  height: 70px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.waiting-back {
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: #aebcb1;
+  cursor: pointer;
+  font-size: 11px;
+}
+.waiting-back span { margin-right: 10px; color: var(--green); font-size: 17px; }
+.waiting-back:hover { color: #fff; }
+.waiting-brand { color: #e8eee8; font: 600 10px "DM Sans", sans-serif; letter-spacing: .18em; }
+.waiting-brand span { margin-right: 8px; color: var(--green); font: 19px "Noto Serif JP", serif; }
+.waiting-preview-badge { padding: 7px 10px; border: 1px solid rgba(183, 215, 158, .2); color: #b6c8b3; font-size: 10px; }
+.waiting-content { max-width: 1180px; margin: auto; padding: 56px 0 48px; }
+.waiting-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 35px; }
+.waiting-heading .eyebrow { margin: 0 0 16px; }
+.waiting-heading h1 { margin: 0; font-size: clamp(30px, 4vw, 42px); }
+.waiting-heading > div > p:last-child { margin: 13px 0 0; color: #a5b7aa; font-size: 12px; line-height: 1.8; }
+.waiting-sample-label { padding-bottom: 3px; color: #718879; font: 9px "DM Mono", monospace; letter-spacing: .12em; white-space: nowrap; }
+.waiting-sample-label span { color: var(--green); }
+.waiting-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.waiting-main, .waiting-sidebar { border: 1px solid var(--line); background: rgba(21, 36, 31, .9); }
+.waiting-main { padding: 28px; }
+.waiting-panel-header { display: flex; justify-content: space-between; align-items: end; gap: 10px; }
+.waiting-kicker { margin: 0 0 8px; color: #96b88b; font: 9px "DM Mono", monospace; letter-spacing: .16em; }
+.waiting-panel-header h2, .waiting-info-block h2 { font-size: 18px; }
+.waiting-count { color: #a0b2a1; font: 11px "DM Mono", monospace; }
+.waiting-count strong { color: #c9e3b4; font-size: 27px; font-weight: 400; }
+.waiting-progress { height: 3px; margin-top: 21px; background: #344a3c; }
+.waiting-progress span { display: block; width: 25%; height: 100%; background: #b7d79e; }
+.waiting-progress-caption { display: flex; justify-content: space-between; gap: 10px; margin: 10px 0 24px; color: #a8bbab; font-size: 10px; }
+.waiting-progress-caption span { color: #738a79; font: 8px "DM Mono", monospace; letter-spacing: .08em; }
+.waiting-seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.waiting-seats-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.waiting-seats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.waiting-seat {
+  position: relative;
+  min-height: 230px;
+  padding: 18px 9px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  border: 1px dashed #42594a;
+  background: rgba(226, 238, 224, .015);
+  text-align: center;
+}
+.waiting-seat-filled { border: 1px solid #718c69; background: linear-gradient(160deg, #344c37, #1a2c23); }
+.waiting-seat-number { align-self: flex-start; color: #819788; font: 9px "DM Mono", monospace; letter-spacing: .1em; }
+.waiting-avatar {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  margin: 25px 0 17px;
+  border: 1px solid #496052;
+  border-radius: 50%;
+  color: #819c86;
+  font: 24px "Noto Serif JP", serif;
+}
+.waiting-seat-filled .waiting-avatar { border-color: #9ab88b; background: #d3ddc2; color: #315a3b; }
+.waiting-seat strong { color: #a5b5a8; font-size: 11px; font-weight: 500; line-height: 1.5; }
+.waiting-seat-filled strong { color: #e8eee8; font-size: 13px; }
+.waiting-seat-description { margin-top: 5px; color: #829789; font-size: 10px; }
+.waiting-host-tag, .waiting-seat-status { margin-top: 15px; color: #8ba18e; font: 8px "DM Mono", monospace; letter-spacing: .1em; }
+.waiting-host-tag { padding: 4px 8px; background: #a4c296; color: #203728; }
+.waiting-seat-note { margin: 18px 0 0; color: #8b9f91; font-size: 10px; }
+.waiting-info-block { padding: 24px; border-bottom: 1px solid var(--line); }
+.waiting-info-block h2 { margin-bottom: 20px; }
+.waiting-detail { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); color: #91a497; font-size: 11px; }
+.waiting-detail strong { color: #d8e3d6; font-weight: 500; text-align: right; }
+.waiting-invite p:not(.waiting-kicker), .waiting-start p { color: #95a99a; font-size: 10px; line-height: 1.8; }
+.waiting-invite button, .waiting-start button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 15px;
+  padding: 12px;
+  border: 1px solid #405549;
+  background: #21332a;
+  color: #829489;
+  font-size: 11px;
+}
+.waiting-start { padding: 24px; }
+.waiting-start button { margin: 0; background: #34453a; cursor: not-allowed; }
+.waiting-start button:enabled { border-color: #a6c798; background: #a9c999; color: #182b1c; cursor: pointer; font-weight: 600; }
+.waiting-start button:enabled:hover { background: #c1dda9; }
+.waiting-start p { margin: 10px 0 0; }
+.waiting-notice { margin: 20px 0 0; padding: 16px 18px; border-left: 2px solid #779a70; background: #1c3025; color: #a9bdae; font-size: 11px; line-height: 1.8; }
+.waiting-notice strong { color: #d3e6c6; }
+
+@media (max-width: 900px) {
+  .waiting-layout { grid-template-columns: 1fr; }
+  .waiting-sidebar { display: grid; grid-template-columns: 1fr 1fr; }
+  .waiting-info-block:first-child { border-right: 1px solid var(--line); }
+  .waiting-start { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .waiting-page { padding: 0 4%; }
+  .waiting-brand, .waiting-sample-label, .waiting-progress-caption span { display: none; }
+  .waiting-content { padding-top: 35px; }
+  .waiting-main { padding: 20px; }
+  .waiting-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .waiting-seat { min-height: 195px; }
+  .waiting-avatar { margin: 18px 0 13px; }
+  .waiting-sidebar { grid-template-columns: 1fr; }
+  .waiting-info-block:first-child { border-right: 0; }
+  .waiting-start { grid-column: auto; }
+}

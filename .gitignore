@@ -3,3 +3,5 @@ web/dist/
 web/coverage/
 web/*.tsbuildinfo
 engine/build/
+server/node_modules/
+server/.wrangler/

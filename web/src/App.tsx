@@ -1,63 +1,98 @@
-import { useState } from "react";
-import { getRaiseBonusHan } from "./raise";
+import { useEffect, useState } from "react";
+import GameScreen from "./GameScreen";
+import WaitingScreen from "./WaitingScreen";
+import ComboScreen from "./ComboScreen";
+import TileFace from "./TileFace";
+import { getRaiseBonusHan, RAISE_STAKES } from "./raise";
+import { getMode, modes, type ModeId } from "./modes";
+import { useLobby } from "./useLobby";
+import { playSounds } from "./sounds";
+import { startBgm, type BgmScene } from "./bgm";
+import {
+  M_LEAGUE_DEFAULTS,
+  TABLE_SETTING_DEFS,
+  type TableSettings,
+} from "./tableSettings";
 
-const modes = [
-  {
-    id: "four",
-    number: "01",
-    title: "四人麻雀",
-    description: "MJ準拠の基本ルールで、4人の真剣勝負。",
-    players: "4 PLAYERS",
-    icon: "四",
-  },
-  {
-    id: "three",
-    number: "02",
-    title: "三人麻雀",
-    description: "スピード感ある三麻。3人で卓を囲もう。",
-    players: "3 PLAYERS",
-    icon: "三",
-  },
-  {
-    id: "combo",
-    number: "03",
-    title: "コンビ麻雀",
-    description: "2人で二人分の手牌を操作する協力モード。",
-    players: "2 PLAYERS",
-    icon: "双",
-  },
-  {
-    id: "honki",
-    number: "04",
-    title: "漢気麻雀",
-    description: "狙う役満を選び、役満だけを目指すBotと共闘。",
-    players: "TEAM PLAY",
-    icon: "漢",
-  },
-  {
-    id: "stack",
-    number: "05",
-    title: "手積麻雀",
-    description: "配られた34枚を自分で積み上げる、予測不能な卓。",
-    players: "CUSTOM WALL",
-    icon: "積",
-  },
-  {
-    id: "raise",
-    number: "06",
-    title: "レイズ麻雀",
-    description: "リーチの供託額を選び、和了時の翻数を上乗せ。",
-    players: "RAISE RULE",
-    icon: "倍",
-  },
-] as const;
-
-type ModeId = (typeof modes)[number]["id"];
+const PLAYER_NAME_KEY = "shigers-player-name";
+const ROOM_NAME_KEY = "shigers-room-name";
 
 function App() {
   const [selectedMode, setSelectedMode] = useState<ModeId>("four");
-  const [raiseStake, setRaiseStake] = useState(1000);
+  const [selectedCapacity, setSelectedCapacity] = useState(4);
+  const [raiseStake, setRaiseStake] = useState<number>(RAISE_STAKES[0]);
+  const [settings, setSettings] = useState<TableSettings>(M_LEAGUE_DEFAULTS);
+  const [showGamePreview, setShowGamePreview] = useState(false);
+  const [savedNames] = useState(() => {
+    try {
+      return {
+        playerName: localStorage.getItem(PLAYER_NAME_KEY) ?? "",
+        roomName: localStorage.getItem(ROOM_NAME_KEY) ?? "",
+        error: "",
+      };
+    } catch (error) {
+      console.error("保存された名前を読み込めませんでした。", error);
+      return { playerName: "", roomName: "", error: "保存された名前を読み込めませんでした。ブラウザーの保存設定を確認してください。" };
+    }
+  });
+  const [playerName, setPlayerName] = useState(savedNames.playerName);
+  const [roomName, setRoomName] = useState(savedNames.roomName);
+  const [storageError, setStorageError] = useState(savedNames.error);
+  const lobby = useLobby();
+  useEffect(() => {
+    function onClick(event: MouseEvent) {
+      if (!(event.target instanceof Element) || !document.getElementById("root")?.contains(event.target)) return;
+      const button = event.target.closest("button");
+      if (!button || button.disabled || button.dataset.sound === "none") return;
+      playSounds(button.dataset.sound === "result" ? "result" : "switch");
+    }
+
+    function onChange(event: Event) {
+      const target = event.target;
+      if (!(target instanceof Element) || !document.getElementById("root")?.contains(target)) return;
+      if ((target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type === "checkbox")) && !target.disabled) {
+        playSounds("switch");
+      }
+    }
+
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("change", onChange, true);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("change", onChange, true);
+    };
+  }, []);
   const activeMode = modes.find((mode) => mode.id === selectedMode)!;
+  const capacity = activeMode.capacities.length === 1 ? activeMode.capacities[0] : selectedCapacity;
+  const isSanma = selectedMode === "three" || ((selectedMode === "stack" || selectedMode === "raise") && capacity === 3);
+  const currentRoom = lobby.rooms.find((room) => room.players.some((player) => player.id === lobby.player?.id));
+  const bgmScene: BgmScene = showGamePreview || (currentRoom && lobby.player && lobby.game) ? "game" :
+    currentRoom && lobby.player ? "waiting" : "opening";
+
+  useEffect(() => startBgm(bgmScene), [bgmScene]);
+
+  const toggleSetting = (id: keyof TableSettings) =>
+    setSettings((current) => ({ ...current, [id]: !current[id] }));
+
+  function saveName(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value);
+      setStorageError("");
+    } catch (error) {
+      console.error("名前を保存できませんでした。", error);
+      setStorageError("名前を保存できませんでした。ブラウザーの保存設定を確認してください。");
+    }
+  }
+
+  if (showGamePreview) {
+    return <GameScreen onBack={() => setShowGamePreview(false)} />;
+  }
+  if (currentRoom && lobby.player && lobby.game) {
+    return <ComboScreen room={currentRoom} player={lobby.player} game={lobby.game} connected={lobby.connected} error={lobby.error} onDiscard={lobby.discard} onCall={lobby.call} onKan={lobby.kan} onTsumo={lobby.tsumo} onAbortNineTerminals={lobby.abortNineTerminals} onLeave={lobby.leave} onEnd={lobby.end} />;
+  }
+  if (currentRoom && lobby.player) {
+    return <WaitingScreen room={currentRoom} player={lobby.player} error={lobby.error} onBack={lobby.leave} onStart={lobby.start} />;
+  }
 
   return (
     <main className="shell">
@@ -69,7 +104,7 @@ function App() {
         <div className="topbar-right">
           <span className="status-dot" />
           <span>ONLINE TABLES</span>
-          <span className="topbar-count">準備中</span>
+          <span className="topbar-count">{lobby.player ? `${lobby.rooms.length} ROOMS` : "未接続"}</span>
         </div>
       </header>
 
@@ -78,24 +113,56 @@ function App() {
           <p className="eyebrow"><span /> THE TABLE IS YOURS</p>
           <h1>一局に、<br /><em>すべてを。</em></h1>
           <p className="hero-description">
-            MJ準拠の三麻・四麻から、常識を覆す4つの特殊ルールまで。
+            Mリーグルール準拠の三麻・四麻から、常識を覆す4つの特殊ルールまで。
             自分だけの卓を選んで、勝負を始めよう。
           </p>
           <div className="hero-meta">
             <span><b>06</b> GAME MODES</span>
             <i />
-            <span>SEGA MJ RULESET</span>
+            <span>M-LEAGUE RULESET</span>
           </div>
         </div>
         <div className="hero-art" aria-hidden="true">
           <div className="halo halo-one" />
           <div className="halo halo-two" />
-          <div className="hero-tile tile-back">發</div>
-          <div className="hero-tile tile-mid">中</div>
-          <div className="hero-tile tile-front">發</div>
+          <div className="hero-tile tile-back"><TileFace tile={{ suit: "honor", value: "發", label: "發" }} /></div>
+          <div className="hero-tile tile-mid"><TileFace tile={{ suit: "honor", value: "中", label: "中" }} /></div>
+          <div className="hero-tile tile-front"><TileFace tile={{ suit: "honor", value: "發", label: "發" }} /></div>
           <div className="hero-caption">牌を選ぶ。<br />流れをつかむ。</div>
           <span className="art-index">東一局 — 01</span>
         </div>
+      </section>
+
+      <section className="lobby-section" aria-labelledby="lobby-title">
+        <div className="section-heading">
+          <div><p className="eyebrow">LOBBY</p><h2 id="lobby-title">対局ロビー</h2></div>
+        </div>
+        {lobby.error && <p className="lobby-error" role="alert">{lobby.error}</p>}
+        {storageError && <p className="lobby-error" role="alert">{storageError}</p>}
+        {!lobby.player ? (
+          <form className="lobby-form" onSubmit={(event) => { event.preventDefault(); lobby.connect(playerName); }}>
+            <label>プレイヤー名
+              <input value={playerName} onChange={(event) => { setPlayerName(event.target.value); saveName(PLAYER_NAME_KEY, event.target.value); }} maxLength={30} required placeholder="名前を入力" />
+            </label>
+            <button className="create-button" disabled={lobby.connecting || !playerName.trim()}>{lobby.connecting ? "接続中..." : "ロビーに参加"}</button>
+            <p>プレイヤー名とルーム名はこのブラウザーに保存されます。接続し直すと新しい番号が発行されます。</p>
+          </form>
+        ) : (
+          <>
+            <p className="lobby-identity">参加中: <strong>{lobby.player.name}</strong> <span>番号: {lobby.player.id}</span></p>
+            <h3>募集中のルーム</h3>
+            {lobby.rooms.length === 0 ? <p className="lobby-empty">募集中のルームはありません。卓設定を選んで作成できます。</p> : (
+              <ul className="lobby-rooms">
+                {lobby.rooms.map((room) => (
+                  <li key={room.id}>
+                    <div><strong>{room.name}</strong><span>{getMode(room.mode)?.title} · {room.players.length} / {room.capacity} 人 · ホスト: {room.players.find((player) => player.id === room.hostId)?.name}</span></div>
+                    <button type="button" className="create-button" disabled={room.players.length >= room.capacity} onClick={() => lobby.join(room.id)}>{room.players.length >= room.capacity ? "満員" : "参加する"}</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
       </section>
 
       <section className="mode-section" aria-labelledby="mode-title">
@@ -104,7 +171,7 @@ function App() {
             <p className="eyebrow">CHOOSE YOUR TABLE</p>
             <h2 id="mode-title">対戦モードを選ぶ</h2>
           </div>
-          <p className="section-note">ALL MODES · MJ-INSPIRED RULES</p>
+          <p className="section-note">ALL MODES · M-LEAGUE RULES</p>
         </div>
         <div className="mode-grid">
           {modes.map((mode) => (
@@ -127,11 +194,47 @@ function App() {
         </div>
       </section>
 
+      <section className="settings-section" aria-labelledby="settings-title">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">TABLE SETTINGS</p>
+            <h2 id="settings-title">卓設定</h2>
+          </div>
+          <p className="section-note">途中流局は初期設定で有効</p>
+        </div>
+        <div className="settings-grid">
+          {TABLE_SETTING_DEFS.filter(
+            (def) => !def.sanmaOnly || isSanma,
+          ).map((def) => (
+            <label className="setting-row" key={def.id}>
+              <input
+                type="checkbox"
+                checked={settings[def.id]}
+                onChange={() => toggleSetting(def.id)}
+              />
+              <span className="setting-text">
+                <span className="setting-label">{def.label}</span>
+                <span className="setting-description">{def.description}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </section>
+
       <section className="setup-bar" aria-live="polite">
         <div className="setup-selected">
           <span className="setup-label">SELECTED TABLE</span>
           <span className="setup-name">{activeMode.title}</span>
         </div>
+        {activeMode.capacities.length > 1 && (
+          <label className="raise-setting">
+            <span>参加人数</span>
+            <select value={selectedCapacity} onChange={(event) => setSelectedCapacity(Number(event.target.value))}>
+              <option value={3}>3人</option>
+              <option value={4}>4人</option>
+            </select>
+          </label>
+        )}
         {selectedMode === "raise" ? (
           <label className="raise-setting">
             <span>リーチ供託</span>
@@ -139,7 +242,7 @@ function App() {
               value={raiseStake}
               onChange={(event) => setRaiseStake(Number(event.target.value))}
             >
-              {[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000].map((stake) => (
+              {RAISE_STAKES.map((stake) => (
                 <option key={stake} value={stake}>{stake.toLocaleString()}点</option>
               ))}
             </select>
@@ -150,11 +253,17 @@ function App() {
             {selectedMode === "honki"
               ? "役満パートナーBotの設定は対局前に選択できます"
               : selectedMode === "stack"
-                ? "手積みの詳細ルールは対局開始前に設定できます"
-                : "対局ルーム作成はオンライン機能の実装後に利用できます"}
+                ? "四麻は17枚×2段、三麻は18枚×2段の壁を自分で積みます"
+                : `${capacity}人で対局するルームを作成します`}
           </p>
         )}
-        <button className="create-button" disabled>
+        <button className="preview-button" onClick={() => setShowGamePreview(true)}>
+          四人卓の画面を見る
+        </button>
+        <label className="lobby-room-name">ルーム名
+          <input value={roomName} onChange={(event) => { setRoomName(event.target.value); saveName(ROOM_NAME_KEY, event.target.value); }} maxLength={30} placeholder="ルーム名を入力" />
+        </label>
+        <button className="create-button" disabled={!lobby.player || !roomName.trim()} onClick={() => lobby.create(roomName, settings, selectedMode, capacity, selectedMode === "raise" ? raiseStake : undefined)}>
           <span>対局ルームを作成</span>
           <span aria-hidden="true">→</span>
         </button>
@@ -163,7 +272,7 @@ function App() {
       <footer>
         <span>© 2026 SHIGERS MAHJONG</span>
         <span>PLAY WITH HONOR. WIN WITH STYLE.</span>
-        <span className="footer-status"><i /> ONLINE PLAY COMING SOON</span>
+        <span className="footer-status"><i /> MATCH PLAY COMING SOON</span>
       </footer>
     </main>
   );

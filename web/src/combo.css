@@ -1,0 +1,72 @@
+.combo-layout { max-width: min(1280px, calc(65vh + 290px)); }
+.combo-switch { display: flex; flex-wrap: wrap; gap: 8px; }
+.combo-switch button { min-width: 90px; padding: 9px 14px; border: 1px solid #718a69; background: transparent; color: #d3e6c6; cursor: pointer; font-size: 12px; }
+.combo-switch button[aria-pressed="true"] { background: #a9c999; color: #182b1c; }
+.combo-status { min-height: 36px; margin: 10px 0; color: #c5d9c2; font-size: 12px; line-height: 1.6; }
+.combo-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.combo-actions p { width: 100%; margin: 0; color: #d3e6c6; font-size: 12px; }
+.combo-actions button { padding: 8px; border: 1px solid #718a69; background: #23392c; color: #d3e6c6; cursor: pointer; font-size: 11px; }
+.combo-actions button:disabled { opacity: .5; cursor: default; }
+.combo-actions button[aria-pressed="true"] { background: #a9c999; color: #182b1c; }
+.combo-melds { position: absolute; display: flex; gap: .6cqw; }
+.combo-melds-bottom { bottom: 10%; right: 4%; }
+.combo-melds-top { top: 10%; left: 4%; transform: rotate(180deg); }
+.combo-melds-left { left: 11%; top: 50%; transform-origin: top left; transform: rotate(90deg); }
+.combo-melds-right { right: 11%; top: 4%; transform-origin: top right; transform: rotate(-90deg); }
+.combo-meld { display: flex; gap: .1cqw; }
+.combo-meld-tile, .combo-meld-back { width: 2.5cqw; height: 3.5cqw; }
+.combo-called { display: flex; width: 3.5cqw; height: 3.5cqw; align-items: center; justify-content: center; }
+.combo-called .combo-meld-tile { transform: rotate(-90deg); }
+.combo-meld-back { display: block; border: 1px solid #183d2c; border-radius: .25cqw; background: linear-gradient(135deg, #c0c5a5 0 16%, #a8b694 16% 28%, #748e6b 28%); }
+.combo-board .player-bottom { bottom: 14%; }
+.combo-board .player-name { display: block; max-width: 17cqw; overflow: hidden; text-overflow: ellipsis; }
+button.player-wind { position: relative; z-index: 1; padding: 0; background: transparent; cursor: pointer; }
+button.player-wind::after { content: ""; position: absolute; inset: min(0px, calc(2.25cqw - 16px)); }
+button.player-wind:focus-visible { outline: 2px solid #d3e6c6; outline-offset: 2px; }
+.combo-player-active .player-wind { border-color: #e6f4ce; background: #a3bf85; color: #173327; }
+.combo-side-hand { position: absolute; top: 50%; display: flex; flex-direction: column; gap: .2cqw; transform: translateY(-50%); }
+.combo-side-hand-left { left: 3.5%; }
+.combo-side-hand-right { right: 3.5%; }
+.combo-side-tile { width: 4.4cqw; height: 3.2cqw; }
+.combo-side-drawn { margin-top: .8cqw; }
+.combo-side-face { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 3.2cqw; height: 4.4cqw; }
+.combo-side-hand-left .combo-side-face { transform: rotate(90deg); }
+.combo-side-hand-right .combo-side-face { transform: rotate(-90deg); }
+.combo-board .discard-row { grid-template-columns: repeat(6, 2.5cqw); gap: .25cqw; }
+.combo-board .discard-tile { width: 2.5cqw; height: 3.2cqw; }
+.combo-board .combo-riichi-discard { transform: rotate(-90deg) scale(.8); }
+.combo-riichi-stick { padding: .2cqw .6cqw; border: 1px solid #e4dec7; background: #f0eddd; color: #a63a30; font-size: clamp(6px, 1cqw, 10px); }
+.combo-result { margin-top: 16px; padding: 18px; border: 1px solid var(--line); background: #15241f; }
+.combo-result p { color: #d3e6c6; font-size: 12px; }
+.combo-result-hand { display: flex; flex-wrap: wrap; gap: 3px; margin: 8px 0 12px; }
+.combo-result-meld { display: flex; gap: 3px; margin-left: 8px; }
+.combo-result-tile, .combo-result-back { width: 30px; height: 42px; border-radius: 2px; }
+.combo-result-tile { box-shadow: 0 2px 0 #b5b4a1; }
+.combo-result-back { display: block; border: 1px solid #183d2c; background: linear-gradient(135deg, #c0c5a5 0 16%, #a8b694 16% 28%, #748e6b 28%); }
+.combo-indicators { display: flex; flex-wrap: wrap; gap: 5px; }
+.combo-indicator-tile { width: 30px; height: 42px; border-radius: 2px; }
+.combo-remaining { margin: 12px 0 0; color: #c5d9c2; font-size: 12px; }
+.combo-layout .game-sidebar .create-button { min-width: 0; max-width: 100%; }
+.combo-board .discard-top { top: 28%; left: 50%; transform: translate(-50%, -50%) rotate(180deg); }
+.combo-board .discard-bottom { top: 72%; bottom: auto; left: 50%; transform: translate(-50%, -50%); }
+.combo-board .discard-left { top: 50%; left: 28%; transform: translate(-50%, -50%) rotate(90deg); }
+.combo-board .discard-right { top: 50%; right: auto; left: 72%; transform: translate(-50%, -50%) rotate(-90deg); }
+.combo-board .hand-tile:disabled { cursor: default; }
+.combo-board .hand-tile:disabled:hover { transform: none; box-shadow: 0 .35cqw 0 #b5b4a1, 0 .5cqw .7cqw #10251c88; }
+
+@media (min-width: 761px) {
+  .combo-game-page .game-header { height: 52px; }
+  .combo-layout {
+    max-width: 1600px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: clamp(10px, 1vw, 16px);
+    padding: 8px 0 16px;
+  }
+  .combo-controls, .combo-layout .game-sidebar { min-width: 0; margin-top: clamp(24px, 10vh, 85px); }
+  .combo-controls { padding: 16px; border: 1px solid var(--line); background: #15241f; }
+  .combo-controls h1 { overflow-wrap: anywhere; }
+  .combo-controls .combo-status { overflow-wrap: anywhere; }
+  .combo-table { width: min(max(336px, calc((100vh - 90px) * 1.2)), calc(100vw - 400px)); }
+  .combo-layout .score-row { grid-template-columns: 23px minmax(0, 1fr) auto; }
+  .combo-layout .score-row span:nth-child(2) { overflow-wrap: anywhere; }
+}
