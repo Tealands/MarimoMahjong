@@ -1,4 +1,5 @@
 import type { ComboView } from "../../server/src/combo";
+import { getAudioSettings } from "./audioPreferences";
 
 const soundUrls = {
   switch: new URL("../../assets/sounds/se/switch.mp3", import.meta.url).href,
@@ -27,6 +28,7 @@ export function playSounds(...sounds: Sound[]) {
     if (index >= sounds.length) return;
     const sound = sounds[index];
     const audio = new Audio(soundUrls[sound]);
+    audio.volume = getAudioSettings().se;
     audio.addEventListener("ended", () => play(index + 1), { once: true });
     void audio.play().catch((error: unknown) => {
       console.warn(`効果音を再生できませんでした: ${sound}`, error);

@@ -43,6 +43,8 @@ export class LobbyServer implements DurableObject {
   private readonly lobby = new Lobby();
   private readonly sessions = new Map<WebSocket, string | null>();
   private readonly tokens = new Map<string, { id: string; name: string }>();
+  private readonly botTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly blockedBots = new Set<string>();
 
   fetch(request: Request): Response {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -110,6 +112,12 @@ export class LobbyServer implements DurableObject {
         case "join":
           error = id ? this.lobby.join(id, data.roomId) : "先に名前を登録してください。";
           break;
+        case "addBot":
+          error = id ? this.lobby.addBot(id, data.kind) : "先に名前を登録してください。";
+          break;
+        case "removeBot":
+          error = id ? this.lobby.removeBot(id, data.botId) : "先に名前を登録してください。";
+          break;
         case "leave":
           if (id) this.lobby.leave(id);
           else error = "先に名前を登録してください。";
@@ -142,6 +150,9 @@ export class LobbyServer implements DurableObject {
         case "kan":
           error = id ? this.lobby.kan(id, data.kind, data.tile, data.revision) : "先に名前を登録してください。";
           break;
+        case "kita":
+          error = id ? this.lobby.kita(id, data.revision) : "先に名前を登録してください。";
+          break;
         case "end":
           error = id ? this.lobby.end(id) : "先に名前を登録してください。";
           break;
@@ -150,7 +161,13 @@ export class LobbyServer implements DurableObject {
       }
       this.pruneTokens();
       if (error) socket.send(JSON.stringify({ type: "error", reason: error, code }));
-      else this.broadcast();
+      else {
+        if (id && ["start", "end", "discard", "call", "kan", "kita", "tsumo", "stackConfirm"].includes(String(data.type))) {
+          const room = this.lobby.snapshot().find((item) => item.players.some((player) => player.id === id));
+          if (room) this.blockedBots.delete(room.id);
+        }
+        this.broadcast();
+      }
     });
     const cleanup = () => {
       const id = this.sessions.get(socket);
@@ -172,6 +189,32 @@ export class LobbyServer implements DurableObject {
         socket.send(JSON.stringify({ type: "game", game: this.lobby.gameView(id) }));
         socket.send(JSON.stringify({ type: "stack", stack: this.lobby.stackView(id) }));
       }
+    }
+    this.scheduleBots();
+  }
+
+  private scheduleBots(): void {
+    const rooms = this.lobby.snapshot();
+    for (const roomId of this.blockedBots) {
+      if (!rooms.some((room) => room.id === roomId && room.playing)) this.blockedBots.delete(roomId);
+    }
+    for (const roomId of this.lobby.pendingBotRooms()) {
+      if (this.botTimers.has(roomId) || this.blockedBots.has(roomId)) continue;
+      this.botTimers.set(roomId, setTimeout(() => {
+        this.botTimers.delete(roomId);
+        try {
+          if (this.lobby.stepBot(roomId)) this.broadcast();
+        } catch (error) {
+          this.blockedBots.add(roomId);
+          console.error("CPUの操作に失敗しました。", error);
+          const room = this.lobby.snapshot().find((item) => item.id === roomId);
+          for (const [socket, id] of this.sessions) {
+            if (id && room?.players.some((player) => player.id === id) && socket.readyState === WebSocket.OPEN) {
+              socket.send(JSON.stringify({ type: "error", reason: "CPUの操作に失敗しました。対局を終了してやり直してください。" }));
+            }
+          }
+        }
+      }, 700));
     }
   }
 

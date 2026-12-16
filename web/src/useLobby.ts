@@ -5,6 +5,7 @@ import type { ModeId } from "./modes";
 import type { ComboView } from "../../server/src/combo";
 import type { StackView } from "../../server/src/stack";
 import { gameSounds, playSounds } from "./sounds";
+import type { BotKind } from "../../server/src/bot";
 
 type ServerMessage =
   | { type: "registered"; player: Player; token: string }
@@ -119,6 +120,8 @@ export function useLobby() {
     create: (name: string, settings: TableSettings, mode: ModeId, capacity: number, raiseStake?: number) =>
       send({ type: "create", name, settings, mode, capacity, raiseStake }),
     join: (roomId: string) => send({ type: "join", roomId }),
+    addBot: (kind: BotKind) => send({ type: "addBot", kind }),
+    removeBot: (botId: string) => send({ type: "removeBot", botId }),
     leave: () => send({ type: "leave" }),
     start: () => send({ type: "start" }),
     stackSwap: (from: number, to: number, revision: number) => send({ type: "stackSwap", from, to, revision }),
@@ -127,6 +130,7 @@ export function useLobby() {
     discard: (index: number, revision: number, riichi = false) => send({ type: "discard", index, revision, riichi }),
     call: (seat: number, choice: number | null, revision: number) => send({ type: "call", seat, choice, revision }),
     kan: (kind: "ankan" | "kakan", tile: number, revision: number) => send({ type: "kan", kind, tile, revision }),
+    kita: (revision: number) => send({ type: "kita", revision }),
     tsumo: (revision: number) => send({ type: "tsumo", revision }),
     abortNineTerminals: (revision: number) => send({ type: "abortNineTerminals", revision }),
     end: () => send({ type: "end" }),

@@ -18,6 +18,7 @@ type Seat = {
   forbidden: number[];
   riichi: boolean;
   riichiDiscard: number | null;
+  kita: number;
 };
 type CallOption = { kind: CallKind | "ron"; indices: number[]; tiles: number[]; forbidden: number[] };
 type PendingCalls = {
@@ -42,6 +43,7 @@ export interface ComboView {
     forbidden: number[];
     riichi: boolean;
     riichiDiscard: number | null;
+    kita: number;
   }[];
   turn: number;
   revision: number;
@@ -54,6 +56,7 @@ export interface ComboView {
   riichiDiscards: number[];
   canTsumo: boolean;
   canAbortNineTerminals: boolean;
+  canKita: boolean;
   abortiveDraw: AbortiveDraw | null;
   result: { kind: "ron" | "tsumo"; winners: number[]; from: number | null; tile: number } | null;
   event: { type: "discard" | "call" | "draw" | "pass" | "ron" | "tsumo"; drawn: boolean } | null;
@@ -84,17 +87,29 @@ export class ComboGame {
   private abortiveDraw: AbortiveDraw | null = null;
   private interrupted = false;
 
-  constructor(private readonly players: [Player, Player], redFives: boolean, randomIndex = randomBelow, private readonly abortiveDraws = false) {
+  constructor(
+    private readonly players: Player[],
+    redFives: boolean,
+    randomIndex = randomBelow,
+    private readonly abortiveDraws = false,
+    private readonly normal?: { kita: boolean },
+  ) {
+    if (normal ? players.length !== 3 && players.length !== 4 : players.length !== 2) {
+      throw new Error("Invalid player count");
+    }
     this.wall = Array.from({ length: 136 }, (_, index) => Math.floor(index / 4));
     if (redFives) {
       RED_FIVES.forEach((tile, index) => { this.wall[FIVE_TYPES[index] * 4] = tile; });
+    }
+    if (normal && players.length === 3) {
+      this.wall = this.wall.filter((tile) => tileType(tile) < 1 || tileType(tile) > 7);
     }
     for (let i = this.wall.length - 1; i > 0; i--) {
       const j = randomIndex(i + 1);
       [this.wall[i], this.wall[j]] = [this.wall[j], this.wall[i]];
     }
     this.deadWall = this.wall.splice(0, 14);
-    this.seats = [players[0], players[0], players[1], players[1]].map((player) => ({
+    this.seats = (normal ? players : [players[0], players[0], players[1], players[1]]).map((player) => ({
       playerId: player.id,
       hand: this.wall.splice(-13).sort(sortTiles),
       drawn: null,
@@ -103,6 +118,7 @@ export class ComboGame {
       forbidden: [],
       riichi: false,
       riichiDiscard: null,
+      kita: 0,
     }));
     this.seats[0].drawn = this.draw();
   }
@@ -137,9 +153,9 @@ export class ComboGame {
     this.revision++;
     this.event = { type: "discard", drawn: false };
     const options = new Map<number, CallOption[]>();
-    for (let distance = 1; distance < 4; distance++) {
-      const index = (this.turn + distance) % 4;
-      const choices = this.callOptions(index, discarded, distance === 1);
+    for (let distance = 1; distance < this.seats.length; distance++) {
+      const index = (this.turn + distance) % this.seats.length;
+      const choices = this.callOptions(index, discarded, distance === 1 && this.seats.length === 4);
       if (this.mustAbortAfterDiscard()) {
         const ron = choices.filter((choice) => choice.kind === "ron");
         if (ron.length) options.set(index, ron);
@@ -174,8 +190,8 @@ export class ComboGame {
     const robTile = seat.drawn !== null && tileType(seat.drawn) === option.tile
       ? seat.drawn : seat.hand.find((value) => tileType(value) === option.tile)!;
     const options = new Map<number, CallOption[]>();
-    for (let distance = 1; distance < 4; distance++) {
-      const index = (this.turn + distance) % 4;
+    for (let distance = 1; distance < this.seats.length; distance++) {
+      const index = (this.turn + distance) % this.seats.length;
       const other = this.seats[index];
       const tiles = [...other.hand, robTile];
       if (option.kind === "kakan" ? isWinningHand(tiles, other.melds.length) :
@@ -223,6 +239,27 @@ export class ComboGame {
     this.event = { type: "tsumo", drawn: false };
   }
 
+  kita(playerId: string, revision: unknown, paused: boolean): string | undefined {
+    if (paused) return "接続が切れたプレイヤーの復帰を待っています。";
+    if (revision !== this.revision) return "対局状態が更新されています。";
+    if (this.finished || this.pending || this.seats[this.turn].playerId !== playerId || !this.canKita()) {
+      return "北抜きできる状況ではありません。";
+    }
+    const seat = this.seats[this.turn];
+    if (seat.drawn === 30) seat.drawn = null;
+    else {
+      seat.hand.splice(seat.hand.indexOf(30), 1);
+      seat.hand.push(seat.drawn!);
+      seat.drawn = null;
+      seat.hand.sort(sortTiles);
+    }
+    seat.kita++;
+    this.interrupted = true;
+    seat.drawn = this.draw();
+    this.revision++;
+    this.event = { type: "call", drawn: true };
+  }
+
   abortNineTerminals(playerId: string, revision: unknown, paused: boolean): string | undefined {
     if (paused) return "接続が切れたプレイヤーの復帰を待っています。";
     if (revision !== this.revision) return "対局状態が更新されています。";
@@ -242,7 +279,7 @@ export class ComboGame {
         const own = seat.playerId === playerId;
         const revealed = own || Boolean(this.result?.winners.includes(index)) || this.abortiveDraw?.seat === index;
         return {
-          player: this.players[index < 2 ? 0 : 1],
+          player: this.normal ? this.players[index] : this.players[index < 2 ? 0 : 1],
           hand: revealed ? [...seat.hand] : null,
           drawn: revealed ? seat.drawn : null,
           handCount: seat.hand.length,
@@ -256,6 +293,7 @@ export class ComboGame {
           forbidden: own ? [...seat.forbidden] : [],
           riichi: seat.riichi,
           riichiDiscard: seat.riichiDiscard,
+          kita: seat.kita,
         };
       }),
       turn: this.turn,
@@ -276,6 +314,7 @@ export class ComboGame {
       canTsumo: !pending && !this.finished && this.seats[this.turn].playerId === playerId &&
         this.seats[this.turn].drawn !== null && isWinningHand([...this.seats[this.turn].hand, this.seats[this.turn].drawn!], this.seats[this.turn].melds.length),
       canAbortNineTerminals: !pending && !this.finished && this.seats[this.turn].playerId === playerId && this.canAbortNineTerminals(),
+      canKita: !pending && !this.finished && this.seats[this.turn].playerId === playerId && this.canKita(),
       abortiveDraw: this.abortiveDraw ? { ...this.abortiveDraw } : null,
       result: this.result ? { ...this.result, winners: [...this.result.winners] } : null,
       event: this.event ? { ...this.event } : null,
@@ -365,7 +404,7 @@ export class ComboGame {
     }
     calls.sort(([seatA, a], [seatB, b]) =>
       Number(a.kind === "chi") - Number(b.kind === "chi") ||
-      (seatA - pending.from + 4) % 4 - (seatB - pending.from + 4) % 4);
+      (seatA - pending.from + this.seats.length) % this.seats.length - (seatB - pending.from + this.seats.length) % this.seats.length);
     this.pending = null;
     if (!calls.length) {
       if (pending.kan) {
@@ -384,8 +423,8 @@ export class ComboGame {
     if (from.riichiDiscard === from.discards.length - 1) from.riichiDiscard = null;
     from.discards.pop();
     tiles.sort(sortTiles);
-    const distance = (pending.from - seatIndex + 4) % 4;
-    const calledIndex = distance === 3 ? 0 : distance === 2 ? 1 : tiles.length;
+    const distance = (pending.from - seatIndex + this.seats.length) % this.seats.length;
+    const calledIndex = distance === this.seats.length - 1 ? 0 : this.seats.length === 4 && distance === 2 ? 1 : tiles.length;
     tiles.splice(calledIndex, 0, pending.tile);
     if (choice.kind === "ron") throw new Error("Ron was not resolved");
     seat.melds.push({ kind: choice.kind, tiles, from: pending.from, calledIndex });
@@ -408,9 +447,16 @@ export class ComboGame {
     return new Set(terminals).size >= 9;
   }
 
+  private canKita(): boolean {
+    const seat = this.seats[this.turn];
+    return Boolean(this.normal?.kita && this.seats.length === 3 && this.wall.length &&
+      this.mustAbortAfterDiscard() !== "fourKans" && seat.drawn !== null &&
+      (seat.drawn === 30 || (!seat.riichi && seat.hand.includes(30))));
+  }
+
   private mustAbortAfterDiscard(): AbortiveDraw["reason"] | null {
     if (!this.abortiveDraws) return null;
-    if (this.seats.every((seat) => seat.riichi)) return "fourRiichi";
+    if (this.seats.length === 4 && this.seats.every((seat) => seat.riichi)) return "fourRiichi";
     if (this.kanCount() === 4 && this.seats.filter((seat) => seat.melds.some((meld) =>
       meld.kind === "kan" || meld.kind === "ankan" || meld.kind === "kakan")).length > 1) return "fourKans";
     return null;
@@ -418,7 +464,7 @@ export class ComboGame {
 
   private finishDiscard(): void {
     const first = this.seats[0].discards[0];
-    const fourWinds = !this.interrupted && first >= 27 && first <= 30 &&
+    const fourWinds = this.seats.length === 4 && !this.interrupted && first >= 27 && first <= 30 &&
       this.seats.every((seat) => seat.discards.length === 1 && seat.discards[0] === first);
     const reason = this.mustAbortAfterDiscard() ?? (this.abortiveDraws && fourWinds ? "fourWinds" : null);
     if (reason) {
@@ -442,16 +488,21 @@ export class ComboGame {
       seat.melds.some((meld) => meld.kind !== "ankan")) return [];
     const tiles = [...seat.hand, seat.drawn];
     return tiles.flatMap((_, index) =>
-      waitingTiles(tiles.filter((__, i) => i !== index), seat.melds.map((meld) => meld.tiles)).length ? [index] : []);
+      this.waits(tiles.filter((__, i) => i !== index), seat.melds.map((meld) => meld.tiles)).length ? [index] : []);
+  }
+
+  private waits(hand: number[], melds: number[][]): number[] {
+    const waits = waitingTiles(hand, melds);
+    return this.normal && this.seats.length === 3 ? waits.filter((tile) => tile < 1 || tile > 7) : waits;
   }
 
   private riichiKanAllowed(type: number): boolean {
     const seat = this.seats[this.turn];
     if (seat.drawn === null || tileType(seat.drawn) !== type) return false;
     const melds = seat.melds.map((meld) => meld.tiles);
-    const before = waitingTiles(seat.hand, melds);
+    const before = this.waits(seat.hand, melds);
     if (before.some((tile) => isWinningHand([...seat.hand, tile], melds.length, type))) return false;
-    const after = waitingTiles(seat.hand.filter((tile) => tileType(tile) !== type), [...melds, [type, type, type, type]]);
+    const after = this.waits(seat.hand.filter((tile) => tileType(tile) !== type), [...melds, [type, type, type, type]]);
     return before.length > 0 && before.join(",") === after.join(",");
   }
 

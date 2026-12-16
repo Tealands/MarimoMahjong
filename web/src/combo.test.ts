@@ -8,6 +8,7 @@ import { M_LEAGUE_DEFAULTS } from "./tableSettings";
 import ComboScreen from "./ComboScreen";
 import TileFace, { type Suit } from "./TileFace";
 import { gameSounds, playSounds } from "./sounds";
+import { saveAudioSettings } from "./audioPreferences";
 
 const players: [{ id: string; name: string }, { id: string; name: string }] = [
   { id: "a", name: "Alice" }, { id: "b", name: "Bob" },
@@ -80,7 +81,7 @@ describe("abortive draws", () => {
     const room: Room = { id: "room", name: "Room", hostId: "a", players, mode: "combo", capacity: 2, settings: { ...M_LEAGUE_DEFAULTS } };
     const props = {
       room, connected: true, error: "",
-      onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onTsumo: () => {}, onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
+      onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {}, onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
     };
     expect(renderToStaticMarkup(createElement(ComboScreen, { ...props, player: players[0], game: game.view("a", []) }))).toContain("九種九牌で流局</button>");
     expect(renderToStaticMarkup(createElement(ComboScreen, { ...props, player: players[1], game: game.view("b", []) }))).not.toContain("九種九牌で流局</button>");
@@ -570,18 +571,24 @@ describe("combo sound effects", () => {
   it("plays discard and draw sounds in sequence", () => {
     const played: string[] = [];
     const ended: (() => void)[] = [];
+    const audioInstances: FakeAudio[] = [];
     class FakeAudio {
-      constructor(private readonly url: string) {}
+      volume = 1;
+      constructor(private readonly url: string) { audioInstances.push(this); }
       addEventListener(_type: string, listener: () => void) { ended.push(listener); }
       play() { played.push(this.url); return Promise.resolve(); }
     }
     vi.stubGlobal("Audio", FakeAudio);
+    saveAudioSettings({ bgm: 0.3, se: 0.42 });
     playSounds("discard", "draw");
     expect(played).toHaveLength(1);
     expect(played[0]).toContain("put_away.mp3");
+    expect(audioInstances[0].volume).toBe(0.42);
     ended[0]();
     expect(played).toHaveLength(2);
     expect(played[1]).toContain("bring.mp3");
+    expect(audioInstances[1].volume).toBe(0.42);
+    saveAudioSettings({ bgm: 0.3, se: 1 });
   });
 });
 
@@ -847,7 +854,7 @@ describe("combo room", () => {
       };
       const screen = (id: "a" | "b") => renderToStaticMarkup(createElement(ComboScreen, {
         room, player: players[id === "a" ? 0 : 1], game: game.view(id, []),
-        connected: true, error: "", onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onTsumo: () => {}, onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
+        connected: true, error: "", onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {}, onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
       }));
       const alice = screen("a");
       const bob = screen("b");
@@ -897,7 +904,7 @@ describe("combo room", () => {
       };
       const html = renderToStaticMarkup(createElement(ComboScreen, {
         room, player: players[0], game: view, connected: true, error: "",
-        onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onTsumo: () => {}, onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
+        onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {}, onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
       }));
       expect(html).toContain('aria-label="東家 赤五萬を捨てる"');
       expect(html).toContain('aria-label="東家 ツモ牌 赤五筒を捨てる"');

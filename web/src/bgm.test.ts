@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startBgm } from "./bgm";
+import { saveAudioSettings } from "./audioPreferences";
 
 class FakeAudio extends EventTarget {
   static instances: FakeAudio[] = [];
@@ -33,6 +34,7 @@ describe("background music", () => {
     FakeAudio.firstPlay = null;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    saveAudioSettings({ bgm: 0.3, se: 1 });
   });
 
   function setup() {
@@ -75,6 +77,17 @@ describe("background music", () => {
     stop();
     audio.dispatchEvent(new Event("ended"));
     expect(audio.play).toHaveBeenCalledTimes(2);
+  });
+
+  it("applies the selected BGM volume immediately to the playing track", () => {
+    setup();
+    saveAudioSettings({ bgm: 0.45, se: 1 });
+    const stop = startBgm("opening");
+    const audio = FakeAudio.instances[0];
+    expect(audio.volume).toBe(0.45);
+    saveAudioSettings({ bgm: 0.75, se: 1 });
+    expect(audio.volume).toBe(0.75);
+    stop();
   });
 
   it("retries playback on user interaction after autoplay is blocked and stops retrying after cleanup", async () => {

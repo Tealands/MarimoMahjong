@@ -9,6 +9,7 @@ import { getMode, modeForCapacity, selectableModes, type ModeId } from "./modes"
 import { useLobby } from "./useLobby";
 import { playSounds } from "./sounds";
 import { startBgm, type BgmScene } from "./bgm";
+import AudioSettings from "./AudioSettings";
 import {
   M_LEAGUE_DEFAULTS,
   TABLE_SETTING_DEFS,
@@ -86,16 +87,16 @@ function App() {
   }
 
   if (showGamePreview) {
-    return <GameScreen onBack={() => setShowGamePreview(false)} />;
+    return <><GameScreen onBack={() => setShowGamePreview(false)} /><AudioSettings /></>;
   }
   if (currentRoom && lobby.player && lobby.game) {
-    return <ComboScreen room={currentRoom} player={lobby.player} game={lobby.game} connected={lobby.connected} error={lobby.error} onDiscard={lobby.discard} onCall={lobby.call} onKan={lobby.kan} onTsumo={lobby.tsumo} onAbortNineTerminals={lobby.abortNineTerminals} onLeave={lobby.leave} onEnd={lobby.end} />;
+    return <><ComboScreen room={currentRoom} player={lobby.player} game={lobby.game} connected={lobby.connected} error={lobby.error} onDiscard={lobby.discard} onCall={lobby.call} onKan={lobby.kan} onKita={lobby.kita} onTsumo={lobby.tsumo} onAbortNineTerminals={lobby.abortNineTerminals} onLeave={lobby.leave} onEnd={lobby.end} /><AudioSettings /></>;
   }
   if (currentRoom && lobby.player && lobby.stack) {
-    return <StackScreen room={currentRoom} player={lobby.player} stack={lobby.stack} connected={lobby.connected} error={lobby.error} onSwap={lobby.stackSwap} onConfirm={lobby.stackConfirm} onTick={lobby.stackTick} onLeave={lobby.leave} onEnd={lobby.end} />;
+    return <><StackScreen room={currentRoom} player={lobby.player} stack={lobby.stack} connected={lobby.connected} error={lobby.error} onSwap={lobby.stackSwap} onConfirm={lobby.stackConfirm} onTick={lobby.stackTick} onLeave={lobby.leave} onEnd={lobby.end} /><AudioSettings /></>;
   }
   if (currentRoom && lobby.player) {
-    return <WaitingScreen room={currentRoom} player={lobby.player} error={lobby.error} onBack={lobby.leave} onStart={lobby.start} />;
+    return <><WaitingScreen room={currentRoom} player={lobby.player} error={lobby.error} onBack={lobby.leave} onStart={lobby.start} onAddBot={lobby.addBot} onRemoveBot={lobby.removeBot} /><AudioSettings /></>;
   }
 
   return (
@@ -278,6 +279,7 @@ function App() {
         <span>PLAY WITH HONOR. WIN WITH STYLE.</span>
         <span className="footer-status"><i /> MATCH PLAY COMING SOON</span>
       </footer>
+      <AudioSettings />
     </main>
   );
 }

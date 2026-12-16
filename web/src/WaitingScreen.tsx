@@ -1,17 +1,23 @@
+import { useState } from "react";
 import type { Player, Room } from "../../server/src/lobby";
+import { BOT_NAMES, type BotKind } from "../../server/src/bot";
 import { TABLE_SETTING_DEFS } from "./tableSettings";
 import { getMode } from "./modes";
 import { getRaiseBonusHan } from "./raise";
 import "./waiting.css";
 
-export default function WaitingScreen({ room, player, error, onBack, onStart }: {
+export default function WaitingScreen({ room, player, error, onBack, onStart, onAddBot, onRemoveBot }: {
   room: Room;
   player: Player;
   error: string;
   onBack: () => void;
   onStart: () => void;
+  onAddBot: (kind: BotKind) => void;
+  onRemoveBot: (id: string) => void;
 }) {
+  const [botKind, setBotKind] = useState<BotKind>("kokushi");
   const isSanma = room.mode === "three" || ((room.mode === "stack" || room.mode === "raise") && room.capacity === 3);
+  const playable = room.mode === "combo" || room.mode === "stack" || room.mode === "three" || room.mode === "four";
   return (
     <main className="waiting-page">
       <header className="waiting-header">
@@ -54,8 +60,9 @@ export default function WaitingScreen({ room, player, error, onBack, onStart }: 
                     {seat ? (
                       <>
                         <strong>{seat.name}{seat.id === player.id ? "（あなた）" : ""}</strong>
-                        <span className="waiting-seat-description lobby-player-id">番号: {seat.id}</span>
+                        <span className="waiting-seat-description lobby-player-id">{seat.bot ? "CPU" : `番号: ${seat.id}`}</span>
                         {seat.id === room.hostId && <span className="waiting-host-tag">HOST</span>}
+                        {seat.bot && room.hostId === player.id && <button className="waiting-bot-remove" type="button" onClick={() => onRemoveBot(seat.id)} aria-label={`${seat.name}を削除`}>削除</button>}
                       </>
                     ) : (
                       <><strong>参加者を待っています</strong><span className="waiting-seat-description">空席</span><span className="waiting-seat-status">WAITING</span></>
@@ -64,6 +71,19 @@ export default function WaitingScreen({ room, player, error, onBack, onStart }: 
                 );
               })}
             </div>
+            {room.hostId === player.id && (
+              <div className="waiting-bot-controls">
+                <label htmlFor="bot-kind">CPUの種類</label>
+                <select id="bot-kind" value={botKind} onChange={(event) => {
+                  const kind = event.target.value;
+                  if (kind === "kokushi" || kind === "chiitoitsu" || kind === "toitoi") setBotKind(kind);
+                }}>
+                  {(Object.keys(BOT_NAMES) as BotKind[]).map((kind) => <option key={kind} value={kind}>{BOT_NAMES[kind]}CPU</option>)}
+                </select>
+                <button type="button" disabled={room.players.length >= room.capacity} onClick={() => onAddBot(botKind)}>CPUを追加</button>
+                {!playable && <p>このモードの対局は未実装です。</p>}
+              </div>
+            )}
           </section>
           <aside className="waiting-sidebar" aria-label="ルーム情報">
             <div className="waiting-info-block">
@@ -79,8 +99,8 @@ export default function WaitingScreen({ room, player, error, onBack, onStart }: 
               ))}
             </div>
             <div className="waiting-start">
-              <button type="button" data-sound="none" disabled={(room.mode !== "combo" && room.mode !== "stack") || room.players.length !== room.capacity || room.hostId !== player.id} onClick={onStart}>{room.mode === "stack" ? "山積みを開始" : "対局を開始"} <span aria-hidden="true">→</span></button>
-              <p>{room.mode !== "combo" && room.mode !== "stack" ? "このモードの対局は今後実装予定です。" : room.hostId !== player.id ? "ホストの開始をお待ちください。" : room.players.length !== room.capacity ? `${room.capacity}人揃うと開始できます。` : room.mode === "stack" ? "山積みを開始できます。対局は未実装です。" : "コンビ麻雀を開始できます。"}</p>
+              <button type="button" data-sound="none" disabled={!playable || room.players.length !== room.capacity || room.hostId !== player.id} onClick={onStart}>{room.mode === "stack" ? "山積みを開始" : "対局を開始"} <span aria-hidden="true">→</span></button>
+              <p>{!playable ? "このモードの対局は今後実装予定です。" : room.hostId !== player.id ? "ホストの開始をお待ちください。" : room.players.length !== room.capacity ? `${room.capacity}人揃うと開始できます。` : room.mode === "stack" ? "山積みを開始できます。対局は未実装です。" : "対局を開始できます。"}</p>
             </div>
           </aside>
         </div>

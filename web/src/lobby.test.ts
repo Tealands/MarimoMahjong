@@ -53,7 +53,7 @@ describe("lobby", () => {
     const room = lobby.snapshot()[0];
     expect(room).toMatchObject({ mode: expectedMode, capacity });
     const html = renderToStaticMarkup(createElement(WaitingScreen, {
-      room, player: room.players[0], error: "", onBack: () => {}, onStart: () => {},
+      room, player: room.players[0], error: "", onBack: () => {}, onStart: () => {}, onAddBot: () => {}, onRemoveBot: () => {},
     }));
     expect(html).toContain(capacity === 3 ? "三人麻雀" : "四人麻雀");
     expect(html.includes("北抜き")).toBe(capacity === 3);
@@ -131,7 +131,7 @@ describe("waiting screen", () => {
       mode: "raise", capacity: 3, raiseStake: 8000, settings: { ...M_LEAGUE_DEFAULTS },
     };
     const html = renderToStaticMarkup(createElement(WaitingScreen, {
-      room, player, error: "", onBack: () => {}, onStart: () => {},
+      room, player, error: "", onBack: () => {}, onStart: () => {}, onAddBot: () => {}, onRemoveBot: () => {},
     }));
     expect(html).toContain("レイズ麻雀");
     expect(html).toContain("北抜き");

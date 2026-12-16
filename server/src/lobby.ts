@@ -2,10 +2,12 @@ import { getMode, type ModeId } from "../../web/src/modes";
 import { RAISE_STAKES } from "../../web/src/raise";
 import { ComboGame, type ComboView } from "./combo";
 import { StackGame, type StackView } from "./stack";
+import { BOT_NAMES, chooseBotAction, isBotKind, type BotAction, type BotKind } from "./bot";
 
 export interface Player {
   id: string;
   name: string;
+  bot?: BotKind;
 }
 
 export interface Room {
@@ -81,6 +83,27 @@ export class Lobby {
     room.players.push(player);
   }
 
+  addBot(id: string, kind: unknown): string | undefined {
+    const room = this.findRoom(id);
+    if (!room || room.hostId !== id) return "CPUを追加できるのはホストだけです。";
+    if (room.playing) return "対局中はCPUを追加できません。";
+    if (room.players.length >= room.capacity) return "このルームは満員です。";
+    if (!isBotKind(kind)) return "CPUの種類が正しくありません。";
+    const bot: Player = { id: `bot-${crypto.randomUUID()}`, name: `CPU・${BOT_NAMES[kind]}`, bot: kind };
+    this.players.set(bot.id, bot);
+    room.players.push(bot);
+  }
+
+  removeBot(id: string, botId: unknown): string | undefined {
+    const room = this.findRoom(id);
+    if (!room || room.hostId !== id) return "CPUを削除できるのはホストだけです。";
+    if (room.playing) return "対局中はCPUを削除できません。";
+    const bot = room.players.find((player) => player.id === botId && player.bot);
+    if (!bot) return "CPUが見つかりません。";
+    room.players = room.players.filter((player) => player.id !== bot.id);
+    this.players.delete(bot.id);
+  }
+
   leave(id: string): void {
     const room = this.findRoom(id);
     if (!room) return;
@@ -93,8 +116,11 @@ export class Lobby {
       room.players = room.players.filter((player) => this.players.has(player.id));
     }
     room.players = room.players.filter((player) => player.id !== id);
-    if (room.players.length === 0) this.rooms.delete(room.id);
-    else if (room.hostId === id) room.hostId = room.players[0].id;
+    const humans = room.players.filter((player) => !player.bot);
+    if (humans.length === 0) {
+      for (const player of room.players) this.players.delete(player.id);
+      this.rooms.delete(room.id);
+    } else if (room.hostId === id) room.hostId = humans[0].id;
   }
 
   disconnect(id: string): boolean {
@@ -120,13 +146,62 @@ export class Lobby {
     const room = this.findRoom(id);
     if (!room) return "ルームに参加してください。";
     if (room.hostId !== id) return "対局を開始できるのはホストだけです。";
-    if (room.mode !== "combo" && room.mode !== "stack") return "このモードの対局はまだ実装されていません。";
+    if (room.mode !== "combo" && room.mode !== "stack" && room.mode !== "three" && room.mode !== "four") return "このモードの対局はまだ実装されていません。";
     if (this.games.has(room.id) || this.stackGames.has(room.id)) return "対局は既に開始しています。";
     if (room.players.length !== room.capacity) return "プレイヤーが揃うまでお待ちください。";
     if (room.mode === "stack") this.stackGames.set(room.id, new StackGame([...room.players], room.settings.redFives));
-    else this.games.set(room.id, new ComboGame([room.players[0], room.players[1]], room.settings.redFives, undefined, room.settings.abortiveDraws));
+    else this.games.set(room.id, new ComboGame([...room.players], room.settings.redFives, undefined, room.settings.abortiveDraws,
+      room.mode === "combo" ? undefined : { kita: room.settings.sanmaKitaNuki }));
     room.playing = true;
     delete room.notice;
+  }
+
+  private botAction(room: Room): { player: Player; action: BotAction | "confirmStack" } | null {
+    if (room.players.some((player) => this.disconnected.has(player.id))) return null;
+    const game = this.games.get(room.id);
+    const stack = this.stackGames.get(room.id);
+    for (const player of room.players) {
+      if (!player.bot) continue;
+      if (game) {
+        const action = chooseBotAction(player.bot, player.id, game.view(player.id, []));
+        if (action) return { player, action };
+      } else if (stack) {
+        const view = stack.view(player.id, []);
+        const bot = view.players.find((item) => item.player.id === player.id);
+        if (view.phase === "stacking" && bot && !bot.ready) return { player, action: "confirmStack" };
+      }
+    }
+    return null;
+  }
+
+  pendingBotRooms(): string[] {
+    return this.snapshot().filter((room) => this.botAction(room) !== null).map((room) => room.id);
+  }
+
+  stepBot(roomId: string): boolean {
+    const room = this.rooms.get(roomId);
+    if (!room) return false;
+    const next = this.botAction(room);
+    if (!next) return false;
+    const { player, action } = next;
+    let error: string | undefined;
+    if (action === "confirmStack") {
+      const stack = this.stackGames.get(room.id);
+      if (!stack) throw new Error("Bot stack game not found");
+      error = stack.confirm(player.id, stack.view(player.id, []).revision, false);
+    } else {
+      const game = this.games.get(room.id);
+      if (!game) throw new Error("Bot game not found");
+      switch (action.type) {
+        case "call": error = game.respond(player.id, action.seat, action.choice, action.revision, false); break;
+        case "discard": error = game.discard(player.id, action.index, action.revision, false, action.riichi); break;
+        case "kan": error = game.kan(player.id, action.kind, action.tile, action.revision, false); break;
+        case "kita": error = game.kita(player.id, action.revision, false); break;
+        case "tsumo": error = game.tsumo(player.id, action.revision, false); break;
+      }
+    }
+    if (error) throw new Error(`CPUの操作に失敗しました: ${error}`);
+    return true;
   }
 
   discard(id: string, index: unknown, revision: unknown, riichi: unknown = false): string | undefined {
@@ -162,6 +237,13 @@ export class Lobby {
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
     return game.kan(id, kind, tile, revision, room.players.some((player) => this.disconnected.has(player.id)));
+  }
+
+  kita(id: string, revision: unknown): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.games.get(room.id);
+    if (!room || !game) return "対局が見つかりません。";
+    return game.kita(id, revision, room.players.some((player) => this.disconnected.has(player.id)));
   }
 
   gameView(id: string): ComboView | null {
