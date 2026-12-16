@@ -16,7 +16,16 @@ type ServerMessage =
 
 const RESUME_KEY = "shigers-combo-resume";
 
+export function debugPlayerNumber(name: string) {
+  return /^shigers-debug-player-([1-4])$/.exec(name)?.[1] ?? null;
+}
+
+export function resumeKeyForWindow(name: string) {
+  return debugPlayerNumber(name) ? `${RESUME_KEY}-${name}` : RESUME_KEY;
+}
+
 export function useLobby() {
+  const resumeKey = resumeKeyForWindow(typeof window === "undefined" ? "" : window.name);
   const socketRef = useRef<WebSocket | null>(null);
   const tokenRef = useRef<string | null>(null);
   const gameRef = useRef<ComboView | null>(null);
@@ -34,8 +43,14 @@ export function useLobby() {
     if (socketRef.current) return;
     setError("");
     setConnecting(true);
-    const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-    const socket = new WebSocket(`${protocol}//${location.host}/lobby/ws`);
+    const configuredUrl = import.meta.env.VITE_LOBBY_WS_URL?.trim();
+    const socketUrl = configuredUrl
+      ? configuredUrl
+      : (() => {
+          const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+          return `${protocol}//${location.host}/lobby/ws`;
+        })();
+    const socket = new WebSocket(socketUrl);
     let registered = false;
     let expired = false;
     let skipResumeSounds = Boolean(resumeToken);
@@ -57,18 +72,18 @@ export function useLobby() {
         else playSounds(...gameSounds(gameRef.current, message.game));
         gameRef.current = message.game;
         setGame(message.game);
-        if (message.game && tokenRef.current) sessionStorage.setItem(RESUME_KEY, tokenRef.current);
-        else if (!stackRef.current) sessionStorage.removeItem(RESUME_KEY);
+        if (message.game && tokenRef.current) sessionStorage.setItem(resumeKey, tokenRef.current);
+        else if (!stackRef.current) sessionStorage.removeItem(resumeKey);
       } else if (message.type === "stack") {
         stackRef.current = message.stack;
         setStack(message.stack);
-        if (message.stack && tokenRef.current) sessionStorage.setItem(RESUME_KEY, tokenRef.current);
-        else if (!gameRef.current) sessionStorage.removeItem(RESUME_KEY);
+        if (message.stack && tokenRef.current) sessionStorage.setItem(resumeKey, tokenRef.current);
+        else if (!gameRef.current) sessionStorage.removeItem(resumeKey);
       } else if (message.type === "error") {
         setError(message.reason);
         if (message.code === "session-expired") {
           expired = true;
-          sessionStorage.removeItem(RESUME_KEY);
+          sessionStorage.removeItem(resumeKey);
         }
         if (!registered && socket.readyState === WebSocket.OPEN) socket.close();
       }
@@ -77,7 +92,7 @@ export function useLobby() {
       if (socketRef.current !== socket) return;
       socketRef.current = null;
       setConnected(false);
-      const token = sessionStorage.getItem(RESUME_KEY);
+      const token = sessionStorage.getItem(resumeKey);
       if (!expired && token && (gameRef.current || stackRef.current || resumeToken)) {
         setError("接続が切れました。再接続しています。");
         timerRef.current = setTimeout(() => connect(undefined, token), 1500);
@@ -95,7 +110,7 @@ export function useLobby() {
   }
 
   useEffect(() => {
-    const token = sessionStorage.getItem(RESUME_KEY);
+    const token = sessionStorage.getItem(resumeKey);
     if (token) connect(undefined, token);
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
@@ -127,12 +142,14 @@ export function useLobby() {
     stackSwap: (from: number, to: number, revision: number) => send({ type: "stackSwap", from, to, revision }),
     stackConfirm: (revision: number) => send({ type: "stackConfirm", revision }),
     stackTick: () => send({ type: "stackTick" }),
-    discard: (index: number, revision: number, riichi = false) => send({ type: "discard", index, revision, riichi }),
+    discard: (index: number, revision: number, riichi = false, openRiichi = false) => send({ type: "discard", index, revision, riichi, openRiichi }),
     call: (seat: number, choice: number | null, revision: number) => send({ type: "call", seat, choice, revision }),
     kan: (kind: "ankan" | "kakan", tile: number, revision: number) => send({ type: "kan", kind, tile, revision }),
     kita: (revision: number) => send({ type: "kita", revision }),
     tsumo: (revision: number) => send({ type: "tsumo", revision }),
     abortNineTerminals: (revision: number) => send({ type: "abortNineTerminals", revision }),
+    revealOpenTile: (index: number, revision: number) => send({ type: "revealOpenTile", index, revision }),
     end: () => send({ type: "end" }),
+    continueHonki: (revision: number) => send({ type: "continueHonki", revision }),
   };
 }

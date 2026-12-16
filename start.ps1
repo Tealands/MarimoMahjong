@@ -13,7 +13,8 @@ foreach ($directory in @($server, $web)) {
 }
 
 $shell = (Get-Process -Id $PID).Path
-$arguments = @('-NoExit', '-Command', '& npm.cmd run dev')
-Start-Process -FilePath $shell -ArgumentList $arguments -WorkingDirectory $server
-Start-Process -FilePath $shell -ArgumentList $arguments -WorkingDirectory $web
-Write-Host 'Started server and web in separate windows. Check each window for startup status and the web URL.'
+$serverArguments = @('-NoExit', '-Command', '& npm.cmd run dev')
+$webArguments = @('-NoExit', '-Command', '& npm.cmd run dev -- --open /debug.html')
+Start-Process -FilePath $shell -ArgumentList $serverArguments -WorkingDirectory $server
+Start-Process -FilePath $shell -ArgumentList $webArguments -WorkingDirectory $web
+Write-Host 'Started server and web in separate windows. The web server will open the four-player debug view.'

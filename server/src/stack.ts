@@ -10,6 +10,7 @@ export interface StackView {
   dice: [number, number] | null;
   opening: { seat: number; column: number } | null;
   walls: boolean[][];
+  ownWall: number[];
   hand: number[];
   handCounts: number[];
   knownHands: ({ tiles: number[]; hiddenCount: number } | null)[];
@@ -36,6 +37,7 @@ export class StackGame {
   private readonly hands: number[][];
   private readonly handSources: number[][];
   private drawOrder: { seat: number; index: number }[] = [];
+  private deadWall: number[] = [];
   private dealStarted = 0;
   private dealStep = 0;
 
@@ -103,7 +105,17 @@ export class StackGame {
     for (let col = columns - 1; col > column; col--) {
       this.drawOrder.push({ seat, index: col }, { seat, index: columns + col });
     }
-    this.drawOrder.splice(-14);
+    this.deadWall = this.drawOrder.splice(-14).map((source) => this.walls[source.seat][source.index]);
+  }
+
+  gameData(): { hands: number[][]; liveWall: number[]; deadWall: number[] } {
+    this.advance();
+    if (this.phase !== "dealt") throw new Error("The stack is not dealt yet");
+    return {
+      hands: this.hands.map((hand) => [...hand]),
+      liveWall: this.drawOrder.map((source) => this.walls[source.seat][source.index]),
+      deadWall: [...this.deadWall],
+    };
   }
 
   swap(playerId: string, from: unknown, to: unknown, revision: unknown, paused: boolean): string | undefined {
@@ -141,6 +153,7 @@ export class StackGame {
       dice: this.dice ? [...this.dice] : null,
       opening: this.opening ? { ...this.opening } : null,
       walls: this.present.map((wall) => [...wall]),
+      ownWall: [...this.walls[seat]],
       hand: [...this.hands[seat]].sort((a, b) => tileType(a) - tileType(b) || a - b),
       handCounts: this.hands.map((hand) => hand.length),
       knownHands: this.hands.map((hand, owner) => {

@@ -67,7 +67,7 @@ export default function StackScreen({ room, player, stack, connected, error, onS
           <section className="combo-controls">
             <div className="game-heading"><div><p className="eyebrow"><span /> STACK MAHJONG</p><h1>{room.name} <span>手積麻雀</span></h1></div></div>
             <p className="combo-status" role="status">{!connected || stack.disconnected.length ? "接続が切れています。配牌は進みます。" :
-              stack.phase === "dealing" ? "配牌中です。" : "配牌が完了しました。対局への移行は未実装です。"}</p>
+              stack.phase === "dealing" ? "配牌中です。" : "配牌が完了しました。対局画面へ移行します。"}</p>
             {error && <p className="lobby-error" role="alert">{error}</p>}
             <p className="combo-status">自分の山から配られた他家の牌を表向きで表示しています。</p>
           </section>
@@ -107,7 +107,14 @@ export default function StackScreen({ room, player, stack, connected, error, onS
               {stack.players.map(({ player: seated }, index) => <section key={seated.id} className="stack-other">
                 <h2>{winds[index]}家・{seated.name}の山</h2>
                 <div className="stack-wall" style={{ gridTemplateColumns: `repeat(${stack.columns}, minmax(0, 1fr))` }} aria-label={`${winds[index]}家の山`}>
-                  {stack.walls[index].map((present, tileIndex) => present ? <img className="stack-back" src={back} alt="" key={tileIndex} /> : <span className="stack-empty" key={tileIndex} />)}
+                  {stack.walls[index].map((present, tileIndex) => {
+                    if (index !== ownSeat) {
+                      return present ? <img className="stack-back" src={back} alt="" key={tileIndex} /> : <span className="stack-empty" key={tileIndex} />;
+                    }
+                    if (!present) return <span className="stack-empty" key={tileIndex} />;
+                    const tile = stack.ownWall[tileIndex];
+                    return <span className="game-tile stack-wall-tile" role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>;
+                  })}
                 </div>
               </section>)}
             </div>

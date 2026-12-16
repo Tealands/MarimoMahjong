@@ -10,6 +10,7 @@
 .stack-back, .stack-tile { width: 100%; aspect-ratio: 5 / 7; min-width: 0; }
 .stack-back { display: block; object-fit: cover; border-radius: 2px; }
 .stack-empty { width: 100%; aspect-ratio: 5 / 7; }
+.stack-wall-tile { width: 100%; aspect-ratio: 5 / 7; min-width: 0; cursor: default; }
 .stack-tile { cursor: pointer; border-radius: 2px; }
 .stack-tile[aria-pressed="true"] { outline: 2px solid #d5efbd; outline-offset: 1px; }
 .stack-tile:disabled { cursor: default; }

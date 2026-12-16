@@ -133,13 +133,16 @@ export class LobbyServer implements DurableObject {
           error = id ? this.lobby.confirmStack(id, data.revision) : "先に名前を登録してください。";
           break;
         case "stackTick":
-          if (!id || !this.lobby.stackView(id)) error = "山積みが見つかりません。";
+          error = id ? this.lobby.stackTick(id) : "先に名前を登録してください。";
           break;
         case "discard":
-          error = id ? this.lobby.discard(id, data.index, data.revision, data.riichi) : "先に名前を登録してください。";
+          error = id ? this.lobby.discard(id, data.index, data.revision, data.riichi, data.openRiichi) : "先に名前を登録してください。";
           break;
         case "tsumo":
           error = id ? this.lobby.tsumo(id, data.revision) : "先に名前を登録してください。";
+          break;
+        case "revealOpenTile":
+          error = id ? this.lobby.revealOpenTile(id, data.index, data.revision) : "先に名前を登録してください。";
           break;
         case "abortNineTerminals":
           error = id ? this.lobby.abortNineTerminals(id, data.revision) : "先に名前を登録してください。";
@@ -156,13 +159,16 @@ export class LobbyServer implements DurableObject {
         case "end":
           error = id ? this.lobby.end(id) : "先に名前を登録してください。";
           break;
+        case "continueHonki":
+          error = id ? this.lobby.continueHonki(id, data.revision) : "先に名前を登録してください。";
+          break;
         default:
           error = "不明な操作です。";
       }
       this.pruneTokens();
       if (error) socket.send(JSON.stringify({ type: "error", reason: error, code }));
       else {
-        if (id && ["start", "end", "discard", "call", "kan", "kita", "tsumo", "stackConfirm"].includes(String(data.type))) {
+        if (id && ["start", "end", "continueHonki", "discard", "call", "kan", "kita", "tsumo", "revealOpenTile", "stackConfirm"].includes(String(data.type))) {
           const room = this.lobby.snapshot().find((item) => item.players.some((player) => player.id === id));
           if (room) this.blockedBots.delete(room.id);
         }

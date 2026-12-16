@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ComboGame } from "../../server/src/combo";
+import { isWinningHand } from "../../server/src/hand";
+import { scoreHonki } from "../../server/src/honkiScore";
 import { Lobby, type Player, type Room } from "../../server/src/lobby";
 import ComboScreen from "./ComboScreen";
 import WaitingScreen from "./WaitingScreen";
@@ -9,12 +11,12 @@ import { M_LEAGUE_DEFAULTS } from "./tableSettings";
 
 const players: Player[] = ["a", "b", "c", "d"].map((id) => ({ id, name: id.toUpperCase() }));
 
-function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], kita = true): ComboGame {
+function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], kita = true, honki = false, deadTiles?: number[]): ComboGame {
   const count = hands.length;
   const tiles = Array.from({ length: 136 }, (_, index) => Math.floor(index / 4))
     .filter((tile) => count === 4 || tile < 1 || tile > 7);
   const pool = [...tiles];
-  for (const tile of [...hands.flat(), drawn, ...draws]) {
+  for (const tile of [...hands.flat(), drawn, ...draws, ...deadTiles ?? []]) {
     const index = pool.indexOf(tile);
     if (index < 0) throw new Error(`Not enough tile ${tile}`);
     pool.splice(index, 1);
@@ -24,7 +26,7 @@ function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], k
     while (result.length < 13) result.push(pool.pop()!);
     return result;
   });
-  const dead = pool.splice(0, 14);
+  const dead = deadTiles ?? pool.splice(0, 14);
   const target = [...dead, ...pool, ...draws.slice().reverse(), drawn, ...complete.slice().reverse().flat()];
   const moves: number[] = [];
   for (let i = tiles.length - 1; i > 0; i--) {
@@ -32,7 +34,8 @@ function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], k
     moves.push(index);
     [tiles[i], tiles[index]] = [tiles[index], tiles[i]];
   }
-  return new ComboGame(players.slice(0, count), false, () => moves.shift()!, true, { kita });
+  return new ComboGame(players.slice(0, count), false, () => moves.shift()!, true, { kita }, undefined,
+    honki ? { round: 0, scores: [25000, 25000, 25000, 25000], revision: 0, openTanyao: true, ippatsuUradora: true } : undefined);
 }
 
 function passCalls(game: ComboGame): void {
@@ -43,6 +46,286 @@ function passCalls(game: ComboGame): void {
     expect(game.respond(owner.id, view.calls!.options[0].seat, null, view.revision, false)).toBeUndefined();
   }
 }
+
+describe("call priority", () => {
+  it("waits for another player to decide ron after a pon in three-player mahjong", () => {
+    const ronHand = [10, 11, 0, 0, 0, 18, 19, 20, 27, 27, 27, 28, 28];
+    const game = gameWithHands([[9], [9, 9], ronHand], 26);
+    expect(game.discard("a", game.view("a", []).seats[0].hand!.indexOf(9), 0, false)).toBeUndefined();
+    const pon = game.view("b", []);
+    const ponChoice = pon.calls!.options[0].choices.findIndex((choice) => choice.kind === "pon");
+    expect(ponChoice).toBeGreaterThanOrEqual(0);
+    expect(game.respond("b", 1, ponChoice, pon.revision, false)).toBeUndefined();
+    const ron = game.view("c", []);
+    const ronChoice = ron.calls!.options[0].choices.findIndex((choice) => choice.kind === "ron");
+    expect(ronChoice).toBeGreaterThanOrEqual(0);
+    expect(game.respond("c", 2, ronChoice, ron.revision, false)).toBeUndefined();
+    expect(game.view("a", []).result).toMatchObject({ kind: "ron", winners: [2] });
+  });
+});
+
+describe("revealed hands", () => {
+  it("shows revealed tiles alongside hidden draws on all opposing sides", () => {
+    const game = gameWithHands([[], [], [], []], 1);
+    const view = game.view("a", []);
+    for (const seat of view.seats.slice(1)) {
+      seat.openRiichi = true;
+      seat.revealed = [0];
+      seat.handCount = 1;
+      seat.hasDrawn = true;
+    }
+    const room: Room = { id: "room", name: "Room", hostId: "a", players, mode: "four", capacity: 4,
+      settings: { ...M_LEAGUE_DEFAULTS, openRiichi: true } };
+    const html = renderToStaticMarkup(createElement(ComboScreen, {
+      room, player: players[0], game: view, connected: true, error: "",
+      onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {},
+      onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
+    }));
+    for (const position of ["right", "top", "left"]) {
+      expect(html).toMatch(new RegExp(`class="hidden-hand hidden-${position}"[^>]*><span class="game-tile combo-open-revealed"[^>]*><img[^>]*></span><span></span></div>`));
+    }
+  });
+});
+
+describe("honki mahjong", () => {
+  const pairs = [0, 0, 1, 1, 3, 3, 4, 4, 6, 6, 7, 7, 8];
+  const dead = [27, 27, 27, 28, 29, 30, 31, 32, 33, 18, 19, 20, 21, 22];
+
+  function ron(game: ComboGame, player: string): void {
+    const view = game.view(player, []);
+    const option = view.calls?.options[0];
+    const choice = option?.choices.findIndex((item) => item.kind === "ron") ?? -1;
+    expect(choice).toBeGreaterThanOrEqual(0);
+    expect(game.respond(player, option!.seat, choice, view.revision, false)).toBeUndefined();
+  }
+
+  it("counts an ura indicator only for riichi and detects the 13-han boundary", () => {
+    const input = {
+      hand: pairs, melds: [], tile: 8, kind: "tsumo" as const, seat: 1, roundWind: 0,
+      riichi: true, doubleRiichi: false, openRiichi: false, ippatsu: true,
+      ippatsuUradora: true, openTanyao: true, firstTurn: false, rinshan: false,
+      chankan: false, lastTile: false, indicators: [], uraIndicators: [7],
+    };
+    expect(scoreHonki(input).score.han).toBe(13);
+    expect(scoreHonki(input).qualifies).toBe(true);
+    expect(scoreHonki({ ...input, ippatsuUradora: false }).qualifies).toBe(false);
+    expect(scoreHonki({ ...input, riichi: false, ippatsu: false }).qualifies).toBe(false);
+  });
+
+  it("recognizes an open yakuman with called melds", () => {
+    const result = scoreHonki({
+      hand: [0, 1, 2, 27], melds: [
+        { kind: "pon", tiles: [31, 31, 31], from: 0, calledIndex: 0 },
+        { kind: "pon", tiles: [32, 32, 32], from: 2, calledIndex: 2 },
+        { kind: "pon", tiles: [33, 33, 33], from: 3, calledIndex: 1 },
+      ], tile: 27, kind: "tsumo", seat: 1, roundWind: 0,
+      riichi: false, doubleRiichi: false, openRiichi: false, ippatsu: false,
+      ippatsuUradora: true, openTanyao: true, firstTurn: false, rinshan: false,
+      chankan: false, lastTile: false, indicators: [], uraIndicators: [],
+    });
+
+    expect(result.qualifies).toBe(true);
+    expect(result.score.yaku.some((item) => item.name === "大三元")).toBe(true);
+  });
+
+  it("counts open riichi as two han and settles a counted yakuman", () => {
+    const input = {
+      hand: pairs, melds: [], tile: 8, kind: "ron" as const, seat: 1, from: 0, roundWind: 0,
+      riichi: true, doubleRiichi: false, openRiichi: true, ippatsu: true,
+      ippatsuUradora: true, openTanyao: true, firstTurn: false, rinshan: false,
+      chankan: false, lastTile: false, indicators: [], uraIndicators: [7],
+    };
+    const result = scoreHonki(input);
+    expect(result.score.han).toBe(13);
+    expect(result.score.yaku).toContainEqual({ name: "オープン立直", han: 2, yakuman: false });
+    expect(result.payments).toEqual([-32000, 32000, 0, 0]);
+    expect(scoreHonki({ ...input, openRiichi: false }).qualifies).toBe(false);
+  });
+
+  it("counts red tiles and repeated ura indicators independently", () => {
+    const hand = [...pairs];
+    hand[7] = 34;
+    const result = scoreHonki({
+      hand, melds: [], tile: 8, kind: "tsumo", seat: 1, roundWind: 0,
+      riichi: true, doubleRiichi: false, openRiichi: false, ippatsu: true,
+      ippatsuUradora: true, openTanyao: true, firstTurn: false, rinshan: false,
+      chankan: false, lastTile: false, indicators: [], uraIndicators: [7, 7],
+    });
+    expect(result.score.yaku).toContainEqual({ name: "裏ドラ", han: 4, yakuman: false });
+    expect(result.score.redDora).toBe(1);
+    expect(result.score.han).toBe(16);
+  });
+
+  it.each([true, false])("settles a riichi tsumo with ura qualification %s", (enough) => {
+    const indicators = [...dead];
+    if (enough) indicators[5] = 7;
+    const game = gameWithHands([pairs, [], [], []], 23, [24, 25, 26, 8], true, true, indicators);
+    let view = game.view("a", []);
+    expect(game.discard("a", 13, view.revision, false, true)).toBeUndefined();
+    expect(game.view("a", []).honki?.uraIndicators).toEqual([]);
+    passCalls(game);
+    for (const id of ["b", "c", "d"]) {
+      view = game.view(id, []);
+      expect(game.discard(id, 13, view.revision, false)).toBeUndefined();
+      passCalls(game);
+    }
+    view = game.view("a", []);
+    expect(view.canTsumo).toBe(true);
+    expect(game.tsumo("a", view.revision, false)).toBeUndefined();
+    view = game.view("a", []);
+    if (enough) {
+      expect(view.scoring[0].han).toBeGreaterThanOrEqual(13);
+      expect(view.result?.kind).toBe("tsumo");
+      expect(view.honki?.scores).toEqual([73000, 9000, 9000, 9000]);
+    } else {
+      expect(view.scoring[0].han).toBeLessThan(13);
+      expect(view.honki?.chombo).toEqual([0]);
+      expect(view.honki?.scores).toEqual([13000, 29000, 29000, 29000]);
+    }
+  });
+
+  it("prevents a non-riichi player from claiming a sub-yakuman tsumo", () => {
+    const game = gameWithHands([pairs, [], [], []], 23, [24, 25, 26, 8], true, true, dead);
+    for (const id of ["a", "b", "c", "d"]) {
+      const view = game.view(id, []);
+      expect(game.discard(id, 13, view.revision, false)).toBeUndefined();
+      passCalls(game);
+    }
+    const view = game.view("a", []);
+    expect(view.canTsumo).toBe(false);
+    expect(game.tsumo("a", view.revision, false)).toBeDefined();
+  });
+
+  it("prevents a non-riichi player from claiming a sub-yakuman ron", () => {
+    const game = gameWithHands([[8], pairs, [], []], 9, [], true, true, dead);
+    const view = game.view("a", []);
+    expect(game.discard("a", view.seats[0].hand!.indexOf(8), view.revision, false)).toBeUndefined();
+    expect(game.view("b", []).calls?.options.flatMap((item) => item.choices).some((item) => item.kind === "ron") ?? false).toBe(false);
+  });
+
+  it("settles a yakuman ron", () => {
+    const orphans = [0, 0, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+    const game = gameWithHands([[8], orphans, [], []], 10, [], true, true);
+    const view = game.view("a", []);
+    expect(game.discard("a", view.seats[0].hand!.indexOf(8), view.revision, false)).toBeUndefined();
+    ron(game, "b");
+    passCalls(game);
+    const result = game.view("b", []);
+    expect(result.result?.winners).toEqual([1]);
+    expect(result.honki?.scores).toEqual([-7000, 57000, 25000, 25000]);
+    expect(result.scoring[1].yaku.some((item) => item.name === "国士無双")).toBe(true);
+  });
+
+  it.each([true, false])("resolves riichi ron with ura qualification %s", (enough) => {
+    const indicators = [...dead];
+    if (enough) indicators[5] = 7;
+    const game = gameWithHands([pairs, [], [], []], 23, [8], true, true, indicators);
+    let view = game.view("a", []);
+    expect(game.discard("a", 13, view.revision, false, true)).toBeUndefined();
+    passCalls(game);
+    view = game.view("b", []);
+    expect(game.discard("b", 13, view.revision, false)).toBeUndefined();
+    ron(game, "a");
+    passCalls(game);
+    view = game.view("a", []);
+    expect(view.finished).toBe(true);
+    expect(view.honki?.uraIndicators).toEqual([indicators[5]]);
+    if (enough) {
+      expect(view.scoring[0].han).toBeGreaterThanOrEqual(13);
+      expect(view.result?.winners).toEqual([0]);
+      expect(view.honki?.scores).toEqual([73000, -23000, 25000, 25000]);
+    } else {
+      expect(view.scoring[0].han).toBeLessThan(13);
+      expect(view.result).toBeNull();
+      expect(view.honki?.chombo).toEqual([0]);
+      expect(view.honki?.scores).toEqual([13000, 29000, 29000, 29000]);
+    }
+  });
+
+  it("prioritizes a valid ron over a simultaneous riichi chombo", () => {
+    const orphans = [0, 0, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+    const game = gameWithHands([pairs, orphans, [], []], 23, [24, 8], true, true, dead);
+    let view = game.view("a", []);
+    expect(game.discard("a", 13, view.revision, false, true)).toBeUndefined();
+    passCalls(game);
+    view = game.view("b", []);
+    expect(game.discard("b", 13, view.revision, false)).toBeUndefined();
+    passCalls(game);
+    view = game.view("c", []);
+    expect(game.discard("c", 13, view.revision, false)).toBeUndefined();
+    ron(game, "a");
+    ron(game, "b");
+    passCalls(game);
+    view = game.view("a", []);
+    expect(view.result?.winners).toEqual([1]);
+    expect(view.honki?.chombo).toEqual([]);
+    expect(view.honki?.scores).toEqual([24000, 58000, -7000, 25000]);
+  });
+
+  it("charges every simultaneous chombo after refunding each riichi stick", () => {
+    const game = gameWithHands([pairs, pairs, [], []], 23, [24, 8], true, true, dead);
+    let view = game.view("a", []);
+    expect(game.discard("a", 13, view.revision, false, true)).toBeUndefined();
+    passCalls(game);
+    view = game.view("b", []);
+    expect(game.discard("b", 13, view.revision, false, true)).toBeUndefined();
+    passCalls(game);
+    view = game.view("c", []);
+    expect(game.discard("c", 13, view.revision, false)).toBeUndefined();
+    ron(game, "a");
+    ron(game, "b");
+    passCalls(game);
+    view = game.view("a", []);
+    expect(view.honki?.chombo).toEqual([0, 1]);
+    expect(view.honki?.scores).toEqual([17000, 21000, 31000, 31000]);
+  });
+
+  it.each([true, false])("continues after %s dealer chombo with the right scores and revision", (dealer) => {
+    const game = dealer
+      ? gameWithHands([pairs, [], [], []], 23, [8], true, true, dead)
+      : gameWithHands([[], pairs, [], []], 23, [24, 8], true, true, dead);
+    let view = game.view("a", []);
+    expect(game.discard("a", 13, view.revision, false, dealer)).toBeUndefined();
+    passCalls(game);
+    view = game.view("b", []);
+    expect(game.discard("b", 13, view.revision, false, !dealer)).toBeUndefined();
+    if (!dealer) {
+      passCalls(game);
+      view = game.view("c", []);
+      expect(game.discard("c", 13, view.revision, false)).toBeUndefined();
+    }
+    ron(game, dealer ? "a" : "b");
+    passCalls(game);
+    view = game.view("a", []);
+    expect(view.honki?.scores).toEqual(dealer ? [13000, 29000, 29000, 29000] : [29000, 17000, 27000, 27000]);
+    const lobby = new Lobby();
+    for (const player of players) lobby.register(player.id, player.name);
+    lobby.create("a", "r", "Room", M_LEAGUE_DEFAULTS, "honki", 4, undefined);
+    for (const player of players.slice(1)) lobby.join(player.id, "r");
+    expect(lobby.start("a")).toBeUndefined();
+    lobby["games"].set("r", game);
+    expect(lobby.continueHonki("b", view.revision)).toBeDefined();
+    expect(lobby.continueHonki("a", view.revision - 1)).toBeDefined();
+    expect(lobby.disconnect("b")).toBe(true);
+    expect(lobby.continueHonki("a", view.revision)).toContain("復帰");
+    expect(lobby.restore("b")).toBe(true);
+    const html = renderToStaticMarkup(createElement(ComboScreen, {
+      room: lobby.snapshot()[0], player: players[0], game: view, connected: true, error: "",
+      onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {},
+      onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {}, onContinueHonki: () => {},
+    }));
+    expect(html).toContain("チョンボ");
+    expect(html).toContain("次の局を開始");
+    expect(html).toContain("裏ドラ表示牌");
+    expect(lobby.continueHonki("a", view.revision)).toBeUndefined();
+    const next = lobby.gameView("a")!;
+    expect(next.revision).toBe(view.revision + 1);
+    expect(next.honki?.round).toBe(dealer ? 1 : 0);
+    expect(next.seats.map((seat) => seat.player.id)).toEqual(dealer ? ["b", "c", "d", "a"] : ["a", "b", "c", "d"]);
+    expect(next.honki?.scores).toEqual(dealer ? [29000, 29000, 29000, 13000] : [29000, 17000, 27000, 27000]);
+    expect(next.finished).toBe(false);
+  });
+});
 
 describe("normal mahjong", () => {
   it.each([[3, "three", 54], [4, "four", 69]] as const)(
@@ -224,7 +507,7 @@ describe("normal mahjong", () => {
   });
 
   it("prioritizes ron over pon on a three-player discard", () => {
-    const waiting = [9, 10, 11, 12, 13, 14, 18, 19, 20, 24, 25, 26, 27];
+    const waiting = [9, 10, 11, 12, 13, 14, 15, 16, 17, 24, 25, 26, 27];
     const game = gameWithHands([[27], waiting, [27, 27]], 8);
     let view = game.view("a", []);
     expect(game.discard("a", view.seats[0].hand!.indexOf(27), view.revision, false)).toBeUndefined();
@@ -237,4 +520,15 @@ describe("normal mahjong", () => {
     expect(game.view("a", []).result).toEqual({ kind: "ron", winners: [1], from: 0, tile: 27 });
     expect(game.view("a", []).seats[2].melds).toHaveLength(0);
   });
+
+  it("does not offer ron for a complete hand without yaku", () => {
+    const noYakuHand = [11, 12, 9, 10, 11, 21, 22, 23, 24, 25, 26, 28, 28];
+    const game = gameWithHands([[13], noYakuHand, []], 18);
+    const view = game.view("a", []);
+
+    expect(isWinningHand([...noYakuHand, 13], 0)).toBe(true);
+    expect(game.discard("a", view.seats[0].hand!.indexOf(13), view.revision, false)).toBeUndefined();
+    expect(game.view("b", []).calls).toBeNull();
+  });
+
 });

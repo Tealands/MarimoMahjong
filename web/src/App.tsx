@@ -6,7 +6,7 @@ import StackScreen from "./StackScreen";
 import TileFace from "./TileFace";
 import { getRaiseBonusHan, RAISE_STAKES } from "./raise";
 import { getMode, modeForCapacity, selectableModes, type ModeId } from "./modes";
-import { useLobby } from "./useLobby";
+import { debugPlayerNumber, useLobby } from "./useLobby";
 import { playSounds } from "./sounds";
 import { startBgm, type BgmScene } from "./bgm";
 import AudioSettings from "./AudioSettings";
@@ -20,6 +20,9 @@ const PLAYER_NAME_KEY = "shigers-player-name";
 const ROOM_NAME_KEY = "shigers-room-name";
 
 function App() {
+  const debugPlayer = debugPlayerNumber(typeof window === "undefined" ? "" : window.name);
+  const playerNameKey = debugPlayer ? `${PLAYER_NAME_KEY}-debug-${debugPlayer}` : PLAYER_NAME_KEY;
+  const defaultPlayerName = debugPlayer ? `player${debugPlayer}` : "";
   const [selectedMode, setSelectedMode] = useState<ModeId>("four");
   const [selectedCapacity, setSelectedCapacity] = useState(4);
   const [raiseStake, setRaiseStake] = useState<number>(RAISE_STAKES[0]);
@@ -28,13 +31,13 @@ function App() {
   const [savedNames] = useState(() => {
     try {
       return {
-        playerName: localStorage.getItem(PLAYER_NAME_KEY) ?? "",
+        playerName: localStorage.getItem(playerNameKey) ?? defaultPlayerName,
         roomName: localStorage.getItem(ROOM_NAME_KEY) ?? "",
         error: "",
       };
     } catch (error) {
       console.error("保存された名前を読み込めませんでした。", error);
-      return { playerName: "", roomName: "", error: "保存された名前を読み込めませんでした。ブラウザーの保存設定を確認してください。" };
+      return { playerName: defaultPlayerName, roomName: "", error: "保存された名前を読み込めませんでした。ブラウザーの保存設定を確認してください。" };
     }
   });
   const [playerName, setPlayerName] = useState(savedNames.playerName);
@@ -90,7 +93,7 @@ function App() {
     return <><GameScreen onBack={() => setShowGamePreview(false)} /><AudioSettings /></>;
   }
   if (currentRoom && lobby.player && lobby.game) {
-    return <><ComboScreen room={currentRoom} player={lobby.player} game={lobby.game} connected={lobby.connected} error={lobby.error} onDiscard={lobby.discard} onCall={lobby.call} onKan={lobby.kan} onKita={lobby.kita} onTsumo={lobby.tsumo} onAbortNineTerminals={lobby.abortNineTerminals} onLeave={lobby.leave} onEnd={lobby.end} /><AudioSettings /></>;
+    return <><ComboScreen room={currentRoom} player={lobby.player} game={lobby.game} connected={lobby.connected} error={lobby.error} onDiscard={lobby.discard} onCall={lobby.call} onKan={lobby.kan} onKita={lobby.kita} onTsumo={lobby.tsumo} onAbortNineTerminals={lobby.abortNineTerminals} onRevealOpenTile={lobby.revealOpenTile} onLeave={lobby.leave} onEnd={lobby.end} onContinueHonki={lobby.continueHonki} /><AudioSettings /></>;
   }
   if (currentRoom && lobby.player && lobby.stack) {
     return <><StackScreen room={currentRoom} player={lobby.player} stack={lobby.stack} connected={lobby.connected} error={lobby.error} onSwap={lobby.stackSwap} onConfirm={lobby.stackConfirm} onTick={lobby.stackTick} onLeave={lobby.leave} onEnd={lobby.end} /><AudioSettings /></>;
@@ -130,9 +133,9 @@ function App() {
         <div className="hero-art" aria-hidden="true">
           <div className="halo halo-one" />
           <div className="halo halo-two" />
-          <div className="hero-tile tile-back"><TileFace tile={{ suit: "honor", value: "發", label: "發" }} /></div>
-          <div className="hero-tile tile-mid"><TileFace tile={{ suit: "honor", value: "中", label: "中" }} /></div>
-          <div className="hero-tile tile-front"><TileFace tile={{ suit: "honor", value: "發", label: "發" }} /></div>
+          <div className="hero-tile tile-back"><TileFace tile={{ suit: "honor", value: "白", label: "白" }} /></div>
+          <div className="hero-tile tile-mid"><TileFace tile={{ suit: "honor", value: "發", label: "發" }} /></div>
+          <div className="hero-tile tile-front"><TileFace tile={{ suit: "honor", value: "中", label: "中" }} /></div>
           <div className="hero-caption">牌を選ぶ。<br />流れをつかむ。</div>
           <span className="art-index">東一局 — 01</span>
         </div>
@@ -147,7 +150,7 @@ function App() {
         {!lobby.player ? (
           <form className="lobby-form" onSubmit={(event) => { event.preventDefault(); lobby.connect(playerName); }}>
             <label>プレイヤー名
-              <input value={playerName} onChange={(event) => { setPlayerName(event.target.value); saveName(PLAYER_NAME_KEY, event.target.value); }} maxLength={30} required placeholder="名前を入力" />
+              <input value={playerName} onChange={(event) => { setPlayerName(event.target.value); saveName(playerNameKey, event.target.value); }} maxLength={30} required placeholder="名前を入力" />
             </label>
             <button className="create-button" disabled={lobby.connecting || !playerName.trim()}>{lobby.connecting ? "接続中..." : "ロビーに参加"}</button>
             <p>プレイヤー名とルーム名はこのブラウザーに保存されます。接続し直すと新しい番号が発行されます。</p>
@@ -259,6 +262,8 @@ function App() {
               ? "役満パートナーBotの設定は対局前に選択できます"
               : selectedMode === "stack"
                 ? "四麻は17枚×2段、三麻は18枚×2段の壁を自分で積みます"
+                : selectedMode === "open"
+                  ? "リーチ後の無駄づもごとに、カン以外の手牌を公開します"
                 : `${capacity}人で対局するルームを作成します`}
           </p>
         )}

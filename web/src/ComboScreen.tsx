@@ -16,20 +16,22 @@ const actionKeys: Record<string, Action["kind"] | undefined> = {
   KeyU: "riichi", KeyI: "pon", KeyO: "chi", KeyP: "kan", KeyJ: "ron", KeyK: "tsumo", KeyN: "pass", KeyL: "kita",
 };
 
-export default function ComboScreen({ room, player, game, connected, error, onDiscard, onCall, onKan, onKita, onTsumo, onAbortNineTerminals, onLeave, onEnd }: {
+export default function ComboScreen({ room, player, game, connected, error, onDiscard, onCall, onKan, onKita, onTsumo, onAbortNineTerminals, onRevealOpenTile, onLeave, onEnd, onContinueHonki }: {
   room: Room;
   player: Player;
   game: ComboView;
   connected: boolean;
   error: string;
-  onDiscard: (index: number, revision: number, riichi: boolean) => void;
+  onDiscard: (index: number, revision: number, riichi: boolean, openRiichi?: boolean) => void;
   onCall: (seat: number, choice: number | null, revision: number) => void;
   onKan: (kind: "ankan" | "kakan", tile: number, revision: number) => void;
   onKita: (revision: number) => void;
   onTsumo: (revision: number) => void;
   onAbortNineTerminals: (revision: number) => void;
+  onRevealOpenTile?: (index: number, revision: number) => void;
   onLeave: () => void;
   onEnd: () => void;
+  onContinueHonki?: (revision: number) => void;
 }) {
   const [selectedSeat, setSelectedSeat] = useState(() =>
     game.seats[game.turn].player.id === player.id
@@ -39,7 +41,7 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
   const [pendingRevision, setPendingRevision] = useState<number | null>(null);
   const [selectedTile, setSelectedTile] = useState<{ seat: number; revision: number; index: number } | null>(null);
   const [selectedAction, setSelectedAction] = useState<Action | null>(null);
-  const [declaring, setDeclaring] = useState<{ seat: number; revision: number } | null>(null);
+  const [declaring, setDeclaring] = useState<{ seat: number; revision: number; open: boolean } | null>(null);
   const paused = !connected || game.disconnected.length > 0;
   const active = game.seats[game.turn];
   const selected = game.seats[selectedSeat];
@@ -49,8 +51,8 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
   const canAct = !game.finished && !paused && (pendingRevision !== game.revision || Boolean(error));
   const declaringRiichi = declaring?.seat === selectedSeat && declaring.revision === game.revision;
   const currentAction = selectedAction?.seat === selectedSeat && selectedAction.revision === game.revision ? selectedAction : null;
-  const normal = room.mode === "three" || room.mode === "four";
-  const modeName = normal ? (room.mode === "three" ? "三人麻雀" : "四人麻雀") : "コンビ麻雀";
+  const normal = room.mode === "three" || room.mode === "four" || room.mode === "raise" || room.mode === "open" || room.mode === "honki";
+  const modeName = room.mode === "three" ? "三人麻雀" : room.mode === "raise" ? "レイズ麻雀" : room.mode === "open" ? "オープン麻雀" : room.mode === "honki" ? "漢気麻雀" : room.mode === "four" ? "四人麻雀" : "コンビ麻雀";
   const boardPositions = game.seats.length === 3 ? (["bottom", "right", "left"] as const) : positions;
 
   useEffect(() => {
@@ -61,12 +63,18 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
   }, [game.revision, game.turn, game.finished, game.calls, active.player.id, player.id]);
 
   function discard(index: number) {
+    if (game.openMahjong?.pending) {
+      setPendingRevision(game.revision);
+      onRevealOpenTile?.(index, game.revision);
+      return;
+    }
     setPendingRevision(game.revision);
-    onDiscard(index, game.revision, declaringRiichi);
+    onDiscard(index, game.revision, declaringRiichi, declaringRiichi && declaring.open);
   }
 
   function discardAllowed(index: number): boolean {
     if (!canDiscard || !selected?.hand) return false;
+    if (game.openMahjong?.pending) return game.openMahjong.candidates.includes(index);
     const tile = index === selected.hand.length ? selected.drawn : selected.hand[index];
     return tile !== null && tile !== undefined && !selected.forbidden.includes(tileType(tile)) &&
       (!selected.riichi || index === selected.hand.length) &&
@@ -77,7 +85,7 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
     if (!canAct || action.seat !== selectedSeat || action.revision !== game.revision) return;
     if (action.kind === "riichi") {
       if (!canDiscard || !game.riichiDiscards.length) return;
-      setDeclaring({ seat: selectedSeat, revision: game.revision });
+      setDeclaring({ seat: selectedSeat, revision: game.revision, open: false });
       setSelectedTile(null);
     } else if (action.kind === "tsumo") {
       if (!canDiscard || !game.canTsumo) return;
@@ -204,7 +212,10 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
           {!game.calls && selectedSeat === game.turn && (game.selfKans.length > 0 || game.riichiDiscards.length > 0 || game.canTsumo || game.canAbortNineTerminals || game.canKita) && (
             <div className="combo-actions" aria-label="対局操作">
               {game.riichiDiscards.length > 0 && (
-                <button type="button" disabled={!canAct} aria-pressed={declaringRiichi || currentAction?.kind === "riichi"} onClick={() => { setSelectedAction(null); setSelectedTile(null); setDeclaring(declaringRiichi ? null : { seat: selectedSeat, revision: game.revision }); }}>リーチ [U]</button>
+                <button type="button" disabled={!canAct} aria-pressed={(declaringRiichi && !declaring.open) || currentAction?.kind === "riichi"} onClick={() => { setSelectedAction(null); setSelectedTile(null); setDeclaring(declaringRiichi && !declaring.open ? null : { seat: selectedSeat, revision: game.revision, open: false }); }}>リーチ [U]</button>
+              )}
+              {room.settings.openRiichi && game.riichiDiscards.length > 0 && (
+                <button type="button" disabled={!canAct} aria-pressed={declaringRiichi && declaring.open} onClick={() => { setSelectedAction(null); setSelectedTile(null); setDeclaring(declaringRiichi && declaring.open ? null : { seat: selectedSeat, revision: game.revision, open: true }); }}>オープン立直</button>
               )}
               {game.selfKans.map((option) => (
                 <button type="button" key={`${option.kind}-${option.tile}`} disabled={!canAct} aria-pressed={currentAction?.kind === "kan" && game.selfKans[currentAction.index] === option} onClick={() => { setPendingRevision(game.revision); onKan(option.kind, option.tile, game.revision); }}>
@@ -221,7 +232,8 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
               game.disconnected.length > 0 ? "プレイヤーの接続が切れています。復帰まで対局を一時停止します。" :
                 game.finished ? game.result ? `${game.result.winners.map((seat) => `${winds[seat]}家`).join("・")}の${game.result.kind === "ron" ? "ロン" : "ツモ"}です。` : game.abortiveDraw ? `${abortiveDrawNames[game.abortiveDraw.reason]}で流局しました。` : "牌がなくなったため対局を終了しました。" :
                   game.calls ? game.calls.options.length ? "操作を選んでください。同じキーを再度押すと候補を切り替えます。" : "他の席の選択を待っています。" :
-                  declaringRiichi ? "リーチする牌を選んでください。Escで取り消せます。" :
+                  declaringRiichi ? `${declaring.open ? "オープン立直" : "リーチ"}する牌を選んでください。Escで取り消せます。` :
+                  game.openMahjong?.pending ? "リーチ中の無駄づもです。公開する牌を1つ選んでください（カンした牌は選べません）。" :
                   active.player.id !== player.id ? `${winds[game.turn]}家・${active.player.name}の打牌を待っています。` :
                     selectedSeat !== game.turn ? `${winds[game.turn]}家の手番です。${winds[game.turn]}家に切り替えてください。` :
                       `${winds[game.turn]}家の手番です。捨てる牌を選んでください。`}
@@ -237,7 +249,7 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
                   {seat.player.id === player.id ? (
                     <button type="button" className="player-wind" aria-label={`${winds[index]}家の視点に切り替え`} aria-pressed={selectedSeat === index} onClick={() => setSelectedSeat(index)}>{winds[index]}</button>
                   ) : <span className="player-wind">{winds[index]}</span>}
-                  <span className="player-info"><span className="player-name" title={seat.player.name}>{seat.player.name}{seat.player.id === player.id ? "（あなた）" : ""}{seat.riichi ? "・リーチ" : ""}</span></span>
+                  <span className="player-info"><span className="player-name" title={seat.player.name}>{seat.player.name}{seat.player.id === player.id ? "（あなた）" : ""}{seat.openRiichi ? "・オープン立直" : seat.riichi ? "・リーチ" : ""}</span></span>
                 </div>
               );
             })}
@@ -273,8 +285,9 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
                     {tiles.map((tile, tileIndex) => {
                       const face = tileData(tile);
                       const isDrawn = seat.drawn !== null && tileIndex === sideHand.length;
+                      const isRevealed = seat.revealed.includes(tile);
                       return (
-                        <span className={`game-tile combo-side-tile ${isDrawn ? "combo-side-drawn" : ""}`} role="img" aria-label={`${face.label}${isDrawn ? "（ツモ牌）" : ""}`} key={tileIndex}>
+                        <span className={`game-tile combo-side-tile ${isDrawn ? "combo-side-drawn" : ""}${isRevealed ? " combo-open-revealed" : ""}`} role="img" aria-label={`${face.label}${isDrawn ? "（ツモ牌）" : ""}${isRevealed ? "（公開済み）" : ""}`} key={tileIndex}>
                           <span className="combo-side-face"><TileFace tile={face} /></span>
                         </span>
                       );
@@ -283,8 +296,11 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
                 );
               }
               return (
-                <div className={`hidden-hand hidden-${position}`} key={index} aria-label={`${winds[index]}家の手牌は非表示`}>
-                  {Array.from({ length: seat.handCount + (seat.hasDrawn ? 1 : 0) }, (_, tileIndex) => <span key={tileIndex} />)}
+                <div className={`hidden-hand hidden-${position}`} key={index} aria-label={`${winds[index]}家の手牌${seat.openRiichi ? "（オープン立直）" : seat.revealed.length ? "（一部公開）" : "は非表示"}`}>
+                  {seat.revealed.map((tile, tileIndex) => (
+                    <span className="game-tile combo-open-revealed" role="img" aria-label={`${winds[index]}家 ${tileData(tile).label}（公開済み）`} key={`revealed-${tileIndex}`}><TileFace tile={tileData(tile)} /></span>
+                  ))}
+                  {Array.from({ length: Math.max(0, seat.handCount + (seat.hasDrawn ? 1 : 0) - seat.revealed.length) }, (_, tileIndex) => <span key={`hidden-${tileIndex}`} />)}
                 </div>
               );
             })}
@@ -309,8 +325,9 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
             <div className="own-hand" aria-label={`${winds[selectedSeat]}家の手牌`}>
               {hand.map((tile, index) => {
                 const face = tileData(tile);
+                const revealed = selected.revealed.includes(tile);
                 return (
-                  <button type="button" data-sound="none" className={`game-tile hand-tile${selectedTile?.seat === selectedSeat && selectedTile.revision === game.revision && selectedTile.index === index ? " tile-selected" : ""}`} key={index} disabled={!discardAllowed(index)} aria-label={`${winds[selectedSeat]}家 ${face.label}を捨てる`} onClick={() => discard(index)}>
+                  <button type="button" data-sound="none" className={`game-tile hand-tile${revealed ? " combo-open-revealed" : ""}${selectedTile?.seat === selectedSeat && selectedTile.revision === game.revision && selectedTile.index === index ? " tile-selected" : ""}`} key={index} disabled={!discardAllowed(index)} aria-label={`${winds[selectedSeat]}家 ${face.label}${revealed ? "（公開済み）" : "を捨てる"}`} onClick={() => discard(index)}>
                     <TileFace tile={face} />
                   </button>
                 );
@@ -336,6 +353,28 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
               )}
             </section>
           )}
+          {game.honki && game.honki.chombo.length > 0 && (
+            <section className="combo-result" aria-label="チョンボ結果">
+              <div className="info-title"><span>チョンボ</span><span>RESULT</span></div>
+              <p>{game.honki.chombo.includes(0) ? "親が流れます。" : "同じ局をやり直します。"}</p>
+              {game.honki.chombo.map((index) => {
+                const seat = game.seats[index];
+                const tiles = [...seat.hand ?? [], ...(seat.drawn === null ? [game.honki!.chomboTile!] : [seat.drawn])];
+                return (
+                  <div key={index}>
+                    <p>{winds[index]}家・{seat.player.name}：{game.scoring[index]?.han ?? 0}翻</p>
+                    <p>{index === 0 ? "罰符：各子に4,000点" : "罰符：親に4,000点、他の子に各2,000点"}</p>
+                    <div className="combo-result-scoring">
+                      {game.scoring[index]?.yaku.map((item, yakuIndex) => <span key={`${item.name}-${yakuIndex}`}>{item.name}<b>{item.han}翻</b></span>)}
+                    </div>
+                    <div className="combo-result-hand">
+                      {tiles.map((tile, tileIndex) => <span className="game-tile combo-result-tile" role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>)}
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          )}
           {game.result && (
             <section className="combo-result" aria-label="和了結果">
               <div className="info-title"><span>{game.result.kind === "ron" ? "ロン" : "ツモ"}</span><span>RESULT</span></div>
@@ -345,6 +384,14 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
                 return (
                   <div key={index}>
                     <p>{winds[index]}家・{winner.player.name}{game.result!.from === null ? "" : `（${winds[game.result!.from]}家から）`}</p>
+                    {game.scoring[index] && (
+                      <div className="combo-result-scoring" aria-label="役・符・点数">
+                        {game.scoring[index].yaku.map((item, yakuIndex) => (
+                          <span key={`${item.name}-${yakuIndex}`}>{item.name}<b>{item.han}翻</b></span>
+                        ))}
+                        <strong>{game.scoring[index].han}翻 / {game.scoring[index].fu}符 / {game.scoring[index].points.toLocaleString()}点</strong>
+                      </div>
+                    )}
                     <div className="combo-result-hand" aria-label={`${winds[index]}家の和了手牌`}>
                       {tiles.map((tile, tileIndex) => <span className="game-tile combo-result-tile" role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>)}
                       {winner.melds.map((meld, meldIndex) => (
@@ -365,25 +412,48 @@ export default function ComboScreen({ room, player, game, connected, error, onDi
           <div className="sidebar-heading"><p className="eyebrow">TABLE INFORMATION</p><h2>卓の情報</h2></div>
           <div className="info-block">
             <div className="info-title"><span>ドラ表示牌</span><span>DORA INDICATORS</span></div>
+            {game.honki && <p className="combo-remaining">{winds[Math.floor(game.honki.round / 4) % 4]}{game.honki.round % 4 + 1}局</p>}
+            {game.honki && game.honki.riichiPot > 0 && <p className="combo-remaining">リーチ供託 {game.honki.riichiPot.toLocaleString()}点</p>}
             <div className="combo-indicators" aria-label="ドラ表示牌">
               {game.doraIndicators.map((tile, index) => (
                 <span className="game-tile combo-indicator-tile" role="img" aria-label={tileData(tile).label} key={index}><TileFace tile={tileData(tile)} /></span>
               ))}
             </div>
+            {game.honki && game.honki.uraIndicators.length > 0 && (
+              <>
+                <div className="info-title"><span>裏ドラ表示牌</span><span>URA DORA</span></div>
+                <div className="combo-indicators" aria-label="裏ドラ表示牌">
+                  {game.honki.uraIndicators.map((tile, index) => <span className="game-tile combo-indicator-tile" role="img" aria-label={tileData(tile).label} key={index}><TileFace tile={tileData(tile)} /></span>)}
+                </div>
+              </>
+            )}
             <p className="combo-remaining">残り {game.remainingTiles} 牌</p>
+            {game.raise && (
+              <p className="combo-remaining">
+                リーチ供託 {game.raise.stake.toLocaleString()}点（供託 {game.raise.pot.toLocaleString()}点 / +{game.raise.bonusHan}翻）
+              </p>
+            )}
+            {game.raiseResult && (
+              <p className="combo-remaining">
+                和了供託 {game.raiseResult.pot.toLocaleString()}点 / 翻ボーナス +{game.raiseResult.bonusHan}翻
+              </p>
+            )}
           </div>
           <div className="info-block">
             <div className="info-title"><span>参加者</span><span>PLAYERS</span></div>
             {game.seats.map((seat, index) => (
               <div className={`score-row ${seat.player.id === player.id ? "score-you" : ""}`} key={index}>
                 <span className="score-wind">{winds[index]}</span><span>{seat.player.name}{seat.player.id === player.id ? "（あなた）" : ""}</span>
-                <span>{seat.riichi ? "リーチ" : !game.finished && game.turn === index ? "手番" : ""}{seat.kita > 0 ? ` 北抜き ${seat.kita}枚` : ""}</span>
+                <span>{game.honki ? `${game.honki.scores[index].toLocaleString()}点 ` : ""}{seat.riichi ? "リーチ" : !game.finished && game.turn === index ? "手番" : ""}{seat.kita > 0 ? ` 北抜き ${seat.kita}枚` : ""}</span>
               </div>
             ))}
           </div>
-          {game.finished && room.hostId === player.id && <div className="info-block"><button className="create-button" type="button" disabled={paused} onClick={onEnd}>待機画面に戻る</button></div>}
+          {game.finished && room.hostId === player.id && <div className="info-block">
+            {game.honki && game.honki.chombo.length > 0 && <button className="create-button" type="button" disabled={paused} onClick={() => onContinueHonki?.(game.revision)}>次の局を開始</button>}
+            <button className="create-button" type="button" disabled={paused} onClick={onEnd}>待機画面に戻る</button>
+          </div>}
           {game.finished && room.hostId !== player.id && <p className="preview-notice">ホストが待機画面に戻るまでお待ちください。</p>}
-          <p className="preview-notice">U: リーチ、I: ポン、O: チー、P: カン、J: ロン、K: ツモ、N: 見送り{room.mode === "three" ? "、L: 北抜き" : ""}。同じキーで候補を切り替え、Enterで決定します。和了は牌形のみ判定し、役・フリテン・点数は未実装です。</p>
+          <p className="preview-notice">U: リーチ、I: ポン、O: チー、P: カン、J: ロン、K: ツモ、N: 見送り{room.mode === "three" ? "、L: 北抜き" : ""}。同じキーで候補を切り替え、Enterで決定します。{room.mode === "honki" ? "役満・数え役満のみ和了できます。フリテン判定は未実装です。" : "和了は牌形のみ判定し、役・フリテン・点数は未実装です。"}</p>
         </aside>
       </div>
     </main>

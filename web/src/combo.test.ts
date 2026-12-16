@@ -58,9 +58,10 @@ function riggedShuffle(hands: number[][], drawn: number, nextDraws: number[] = [
   return moves;
 }
 
-function riggedGame(hands: number[][], drawn: number, nextDraws: number[] = [], deadTiles?: number[], abortiveDraws = false): ComboGame {
+function riggedGame(hands: number[][], drawn: number, nextDraws: number[] = [], deadTiles?: number[], abortiveDraws = false,
+  options?: { openRiichi: boolean; openRiichiYakuman: boolean }): ComboGame {
   const moves = riggedShuffle(hands, drawn, nextDraws, deadTiles);
-  return new ComboGame(players, true, () => moves.shift()!, abortiveDraws);
+  return new ComboGame(players, true, () => moves.shift()!, abortiveDraws, undefined, options);
 }
 
 function chooseCall(game: ComboGame, player: string, seat: number, kind: "chi" | "pon" | "kan" | "ron") {
@@ -260,6 +261,96 @@ describe("abortive draws", () => {
 describe("winning hands and riichi", () => {
   const ready = [0, 1, 2, 9, 10, 11, 18, 19, 20, 27, 27, 27, 31];
 
+  it("offers a separate open-riichi action only when the room setting is enabled", () => {
+    const game = riggedGame([ready, [], [], []], 7);
+    const room: Room = { id: "room", name: "Room", hostId: "a", players, mode: "combo", capacity: 2,
+      settings: { ...M_LEAGUE_DEFAULTS } };
+    const props = {
+      room, player: players[0], game: game.view("a", []), connected: true, error: "",
+      onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {},
+      onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
+    };
+    expect(renderToStaticMarkup(createElement(ComboScreen, props))).not.toContain(">オープン立直</button>");
+    room.settings.openRiichi = true;
+    expect(renderToStaticMarkup(createElement(ComboScreen, props))).toContain(">オープン立直</button>");
+  });
+
+  it("only permits open riichi when enabled and reveals the concealed hand, not later draws", () => {
+    const disabled = riggedGame([ready, [], [], []], 7);
+    expect(disabled.discard("a", 13, 0, false, true, true)).toBeDefined();
+    expect(disabled.view("b", []).seats[0].revealed).toEqual([]);
+    const game = riggedGame([ready, [], [], []], 7, [3, 6, 8, 2], undefined, false,
+      { openRiichi: true, openRiichiYakuman: false });
+    expect(game.discard("a", 13, 0, false, false, true)).toBeDefined();
+    expect(game.discard("a", 13, 0, false, true, true)).toBeUndefined();
+    let opponent = game.view("b", []);
+    expect(opponent.seats[0].openRiichi).toBe(true);
+    expect(opponent.seats[0].hand).toBeNull();
+    expect(opponent.seats[0].revealed).toEqual(ready);
+    const room: Room = { id: "room", name: "Room", hostId: "a", players, mode: "combo", capacity: 2,
+      settings: { ...M_LEAGUE_DEFAULTS, openRiichi: true } };
+    const html = renderToStaticMarkup(createElement(ComboScreen, {
+      room, player: players[1], game: opponent, connected: true, error: "",
+      onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {},
+      onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
+    }));
+    expect(html).toContain('aria-label="東家の手牌（オープン立直）"');
+    expect(html.match(/aria-label="東家 [^"]*（公開済み）"/g)).toHaveLength(13);
+    passCalls(game);
+    for (const owner of ["a", "b", "b"]) {
+      const state = game.view(owner, []);
+      expect(game.discard(owner, state.seats[state.turn].hand!.length, state.revision, false)).toBeUndefined();
+      passCalls(game);
+    }
+    opponent = game.view("b", []);
+    expect(opponent.turn).toBe(0);
+    expect(opponent.seats[0].drawn).toBeNull();
+    expect(opponent.seats[0].revealed).toEqual(ready);
+    expect(opponent.seats[0].hasDrawn).toBe(true);
+  });
+
+  it.each([false, true])("applies open-riichi ron penalty only when configured: %s", (penalty) => {
+    const game = riggedGame([ready, [31], [], []], 7, [3], undefined, false,
+      { openRiichi: true, openRiichiYakuman: penalty });
+    expect(game.discard("a", 13, 0, false, true, true)).toBeUndefined();
+    passCalls(game);
+    const next = game.view("a", []);
+    expect(game.discard("a", next.seats[1].hand!.indexOf(31), next.revision, false)).toBeUndefined();
+    chooseCall(game, "a", 0, "ron");
+    passCalls(game);
+    const score = game.view("a", []).scoring[0];
+    if (penalty) {
+      expect(score.points).toBe(48000);
+      expect(score.yaku).toContainEqual({ name: "オープン立直への放銃", han: 13, yakuman: true });
+    } else {
+      expect(score.yaku).toContainEqual({ name: "オープン立直", han: 2, yakuman: false });
+      expect(score.yaku.some((item) => item.name === "ダブル立直" || item.name === "立直")).toBe(false);
+    }
+  });
+
+  it("does not apply the penalty to a player who already declared riichi", () => {
+    const south = [3, 4, 5, 12, 13, 14, 21, 22, 23, 28, 28, 28, 30];
+    const game = riggedGame([ready, south, [], []], 7, [8, 3, 4, 5, 31], undefined, false,
+      { openRiichi: true, openRiichiYakuman: true });
+    expect(game.discard("a", 13, 0, false, true, true)).toBeUndefined();
+    passCalls(game);
+    let view = game.view("a", []);
+    expect(game.discard("a", 13, view.revision, false, true)).toBeUndefined();
+    passCalls(game);
+    for (const owner of ["b", "b", "a"]) {
+      view = game.view(owner, []);
+      expect(game.discard(owner, view.seats[view.turn].hand!.length, view.revision, false)).toBeUndefined();
+      passCalls(game);
+    }
+    view = game.view("a", []);
+    expect(view.turn).toBe(1);
+    expect(view.seats[1].drawn).toBe(31);
+    expect(game.discard("a", 13, view.revision, false)).toBeUndefined();
+    chooseCall(game, "a", 0, "ron");
+    passCalls(game);
+    expect(game.view("a", []).scoring[0].yaku).toContainEqual({ name: "オープン立直", han: 2, yakuman: false });
+  });
+
   it("recognizes standard, seven-pairs and thirteen-orphans hands, including red fives", () => {
     expect(isWinningHand([...ready, 31], 0)).toBe(true);
     expect(isWinningHand([0, 0, 1, 1, 2, 2, 3, 3, 4, 34, 5, 5, 6, 6], 0)).toBe(true);
@@ -389,6 +480,61 @@ describe("winning hands and riichi", () => {
 });
 
 describe("combo calls", () => {
+  const ronHand = [2, 3, 9, 10, 11, 18, 19, 20, 27, 27, 27, 28, 28];
+
+  it("resolves pon immediately without waiting for a lower-priority chi", () => {
+    const game = riggedGame([[4], [3, 5], [4, 34], []], 1);
+    expect(game.discard("a", game.view("a", []).seats[0].hand!.indexOf(4), 0, false)).toBeUndefined();
+    const stale = game.view("a", []);
+    expect(stale.calls?.options[0].choices.some((choice) => choice.kind === "chi")).toBe(true);
+    chooseCall(game, "b", 2, "pon");
+    const result = game.view("a", []);
+    expect(result.calls).toBeNull();
+    expect(result.turn).toBe(2);
+    expect(result.seats[2].melds[0].kind).toBe("pon");
+    expect(game.respond("a", 1, 0, stale.revision, false)).toBeDefined();
+  });
+
+  it("resolves ron immediately without waiting for a lower-priority chi", () => {
+    const game = riggedGame([[4], [3, 5], ronHand, []], 1);
+    expect(game.discard("a", game.view("a", []).seats[0].hand!.indexOf(4), 0, false)).toBeUndefined();
+    expect(game.view("a", []).calls?.options[0].choices.some((choice) => choice.kind === "chi")).toBe(true);
+    chooseCall(game, "b", 2, "ron");
+    expect(game.view("a", []).result).toMatchObject({ kind: "ron", winners: [2] });
+    expect(game.view("a", []).calls).toBeNull();
+  });
+
+  it.each(["pass", "ron"] as const)("waits for a possible ron after pon and removes the overruled chi (%s)", (response) => {
+    const game = riggedGame([[4], ronHand, [4, 34], []], 1);
+    expect(game.discard("a", game.view("a", []).seats[0].hand!.indexOf(4), 0, false)).toBeUndefined();
+    const initial = game.view("a", []).calls!.options[0].choices;
+    expect(initial.some((choice) => choice.kind === "chi")).toBe(true);
+    expect(initial.some((choice) => choice.kind === "ron")).toBe(true);
+    chooseCall(game, "b", 2, "pon");
+    const waiting = game.view("a", []);
+    expect(waiting.calls?.options[0].choices.map((choice) => choice.kind)).toEqual(["ron"]);
+    expect(waiting.finished).toBe(false);
+    if (response === "ron") {
+      chooseCall(game, "a", 1, "ron");
+      expect(game.view("a", []).result).toMatchObject({ kind: "ron", winners: [1] });
+    } else {
+      expect(game.respond("a", 1, null, waiting.revision, false)).toBeUndefined();
+      expect(game.view("a", []).calls).toBeNull();
+      expect(game.view("a", []).seats[2].melds[0].kind).toBe("pon");
+    }
+  });
+
+  it("waits for other possible ron declarations while cancelling chi", () => {
+    const otherRonHand = [2, 3, 11, 12, 13, 20, 21, 22, 29, 29, 29, 30, 30];
+    const game = riggedGame([[4], [3, 5], ronHand, otherRonHand], 1);
+    expect(game.discard("a", game.view("a", []).seats[0].hand!.indexOf(4), 0, false)).toBeUndefined();
+    chooseCall(game, "b", 2, "ron");
+    expect(game.view("a", []).calls?.options).toEqual([]);
+    expect(game.view("b", []).calls?.options.map((option) => option.seat)).toEqual([3]);
+    chooseCall(game, "b", 3, "ron");
+    expect(game.view("a", []).result).toMatchObject({ kind: "ron", winners: [2, 3] });
+  });
+
   it("prioritizes pon over chi and preserves a red tile in the public meld", () => {
     const game = riggedGame([[4], [3, 5], [4, 34], []], 1);
     const index = game.view("a", []).seats[0].hand!.indexOf(4);

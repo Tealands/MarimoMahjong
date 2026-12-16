@@ -241,7 +241,8 @@ describe("hand-stacked walls", () => {
     expect(html).toContain('aria-label="南家の手牌"');
     expect(html).toContain('aria-label="東家の手牌"');
     expect(html).toContain('aria-label="西家の手牌"');
-    expect(html.match(/class="stack-back"/g)).toHaveLength(68);
+    expect(html.match(/class="stack-back"/g)).toHaveLength(64);
+    expect(html.match(/class="game-tile stack-wall-tile"/g)?.length ?? 0).toBeGreaterThan(0);
     expect(html.match(/class="game-tile hand-tile stack-own-tile"/g)).toHaveLength(13);
     const known = view.knownHands.filter((hand) => hand !== null);
     expect(html.match(/class="game-tile stack-board-tile"/g)).toHaveLength(known.reduce((sum, hand) => sum + hand.tiles.length, 0));

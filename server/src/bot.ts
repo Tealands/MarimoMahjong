@@ -17,6 +17,7 @@ export type BotAction =
   | { type: "call"; seat: number; choice: number | null; revision: number }
   | { type: "discard"; index: number; riichi: boolean; revision: number }
   | { type: "kan"; kind: "ankan" | "kakan"; tile: number; revision: number }
+  | { type: "revealOpenTile"; index: number; revision: number }
   | { type: "kita" | "tsumo"; revision: number };
 
 function handScore(kind: BotKind, tiles: number[]): number {
@@ -36,6 +37,10 @@ function handScore(kind: BotKind, tiles: number[]): number {
 
 export function chooseBotAction(kind: BotKind, playerId: string, view: ComboView): BotAction | null {
   if (view.finished || view.disconnected.length) return null;
+  if (view.openMahjong?.pending) {
+    const index = view.openMahjong.candidates[0];
+    if (index !== undefined) return { type: "revealOpenTile", index, revision: view.revision };
+  }
   if (view.calls) {
     const decision = view.calls.options[0];
     if (!decision) return null;

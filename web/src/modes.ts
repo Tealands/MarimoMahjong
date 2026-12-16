@@ -16,7 +16,7 @@ export const modes = [
   },
   {
     id: "honki", number: "04", title: "漢気麻雀",
-    description: "狙う役満を選び、役満だけを目指すBotと共闘。",
+    description: "役満・数え役満のみで和了を目指す四人麻雀。",
     players: "4 PLAYERS", icon: "漢", capacities: [4],
   },
   {
@@ -28,6 +28,11 @@ export const modes = [
     id: "raise", number: "06", title: "レイズ麻雀",
     description: "リーチの供託額を2の累乗で選び、和了時の翻数を上乗せ。",
     players: "3 / 4 PLAYERS", icon: "倍", capacities: [3, 4],
+  },
+  {
+    id: "open", number: "07", title: "オープン麻雀",
+    description: "リーチ後の無駄づもごとに、手牌の一つを公開する。",
+    players: "3 / 4 PLAYERS", icon: "開", capacities: [3, 4],
   },
 ] as const;
 

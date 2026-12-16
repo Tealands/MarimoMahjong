@@ -26,6 +26,7 @@ export interface Room {
 const settingKeys = [
   "redFives", "openTanyao", "atozuke", "ippatsuUradora",
   "bust", "abortiveDraws", "sanmaKitaNuki",
+  "openRiichi", "openRiichiYakuman",
 ] as const;
 
 function validName(value: unknown): value is string {
@@ -146,18 +147,30 @@ export class Lobby {
     const room = this.findRoom(id);
     if (!room) return "ルームに参加してください。";
     if (room.hostId !== id) return "対局を開始できるのはホストだけです。";
-    if (room.mode !== "combo" && room.mode !== "stack" && room.mode !== "three" && room.mode !== "four") return "このモードの対局はまだ実装されていません。";
+    if (room.mode !== "combo" && room.mode !== "stack" && room.mode !== "three" && room.mode !== "four" && room.mode !== "raise" && room.mode !== "open" && room.mode !== "honki") return "このモードの対局はまだ実装されていません。";
     if (this.games.has(room.id) || this.stackGames.has(room.id)) return "対局は既に開始しています。";
     if (room.players.length !== room.capacity) return "プレイヤーが揃うまでお待ちください。";
     if (room.mode === "stack") this.stackGames.set(room.id, new StackGame([...room.players], room.settings.redFives));
     else this.games.set(room.id, new ComboGame([...room.players], room.settings.redFives, undefined, room.settings.abortiveDraws,
-      room.mode === "combo" ? undefined : { kita: room.settings.sanmaKitaNuki }));
+      room.mode === "combo"
+        ? undefined
+        : {
+            kita: room.settings.sanmaKitaNuki,
+            openTanyao: room.settings.openTanyao,
+            ...(room.mode === "raise" ? { raiseStake: room.raiseStake } : {}),
+            ...(room.mode === "open" ? { open: true } : {}),
+          }, { openRiichi: room.settings.openRiichi, openRiichiYakuman: room.settings.openRiichiYakuman },
+      room.mode === "honki" ? {
+        round: 0, scores: [25000, 25000, 25000, 25000], revision: 0,
+        openTanyao: room.settings.openTanyao, ippatsuUradora: room.settings.ippatsuUradora,
+      } : undefined));
     room.playing = true;
     delete room.notice;
   }
 
   private botAction(room: Room): { player: Player; action: BotAction | "confirmStack" } | null {
     if (room.players.some((player) => this.disconnected.has(player.id))) return null;
+    this.transitionStackGame(room);
     const game = this.games.get(room.id);
     const stack = this.stackGames.get(room.id);
     for (const player of room.players) {
@@ -198,17 +211,18 @@ export class Lobby {
         case "kan": error = game.kan(player.id, action.kind, action.tile, action.revision, false); break;
         case "kita": error = game.kita(player.id, action.revision, false); break;
         case "tsumo": error = game.tsumo(player.id, action.revision, false); break;
+        case "revealOpenTile": error = game.revealOpenTile(player.id, action.index, action.revision, false); break;
       }
     }
     if (error) throw new Error(`CPUの操作に失敗しました: ${error}`);
     return true;
   }
 
-  discard(id: string, index: unknown, revision: unknown, riichi: unknown = false): string | undefined {
+  discard(id: string, index: unknown, revision: unknown, riichi: unknown = false, openRiichi: unknown = false): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
-    return game.discard(id, index, revision, room.players.some((player) => this.disconnected.has(player.id)), riichi);
+    return game.discard(id, index, revision, room.players.some((player) => this.disconnected.has(player.id)), riichi, openRiichi);
   }
 
   tsumo(id: string, revision: unknown): string | undefined {
@@ -216,6 +230,13 @@ export class Lobby {
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
     return game.tsumo(id, revision, room.players.some((player) => this.disconnected.has(player.id)));
+  }
+
+  revealOpenTile(id: string, index: unknown, revision: unknown): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.games.get(room.id);
+    if (!room || !game) return "対局が見つかりません。";
+    return game.revealOpenTile(id, index, revision, room.players.some((player) => this.disconnected.has(player.id)));
   }
 
   abortNineTerminals(id: string, revision: unknown): string | undefined {
@@ -248,6 +269,7 @@ export class Lobby {
 
   gameView(id: string): ComboView | null {
     const room = this.findRoom(id);
+    if (room) this.transitionStackGame(room);
     const game = room && this.games.get(room.id);
     if (!room || !game) return null;
     return game.view(id, room.players.filter((player) => this.disconnected.has(player.id)).map((player) => player.id));
@@ -258,6 +280,53 @@ export class Lobby {
     const game = room && this.stackGames.get(room.id);
     if (!room || !game) return null;
     return game.view(id, room.players.filter((player) => this.disconnected.has(player.id)).map((player) => player.id));
+  }
+
+  stackTick(id: string): string | undefined {
+    const room = this.findRoom(id);
+    if (!room) return "ルームに参加してください。";
+    this.transitionStackGame(room);
+  }
+
+  private transitionStackGame(room: Room): void {
+    if (room.mode !== "stack" || this.games.has(room.id)) return;
+    const stack = this.stackGames.get(room.id);
+    if (!stack) return;
+    const view = stack.view(room.players[0].id, []);
+    if (view.phase !== "dealt") return;
+    const data = stack.gameData();
+    this.games.set(room.id, new ComboGame(
+      [...room.players],
+      room.settings.redFives,
+      undefined,
+      room.settings.abortiveDraws,
+      { kita: false },
+      { openRiichi: room.settings.openRiichi, openRiichiYakuman: room.settings.openRiichiYakuman },
+      undefined,
+      data,
+    ));
+  }
+
+  continueHonki(id: string, revision: unknown): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.games.get(room.id);
+    if (!room || !game || room.mode !== "honki") return "漢気麻雀の対局が見つかりません。";
+    if (room.hostId !== id) return "次の局を開始できるのはホストだけです。";
+    if (room.players.some((player) => this.disconnected.has(player.id))) return "プレイヤーの復帰を待っています。";
+    const view = game.view(id, []);
+    if (revision !== view.revision) return "対局状態が更新されています。";
+    if (!view.finished || !view.honki?.chombo.length) return "次の局を開始できません。";
+    const rotate = view.honki.chombo.includes(0);
+    const players = view.seats.map((seat) => seat.player);
+    const scores = [...view.honki.scores];
+    if (rotate) {
+      players.push(players.shift()!);
+      scores.push(scores.shift()!);
+    }
+    this.games.set(room.id, new ComboGame(players, room.settings.redFives, undefined, room.settings.abortiveDraws,
+      { kita: false }, { openRiichi: room.settings.openRiichi, openRiichiYakuman: room.settings.openRiichiYakuman },
+      { round: view.honki.round + (rotate ? 1 : 0), scores, revision: view.revision + 1,
+        openTanyao: room.settings.openTanyao, ippatsuUradora: room.settings.ippatsuUradora }));
   }
 
   swapStack(id: string, from: unknown, to: unknown, revision: unknown): string | undefined {

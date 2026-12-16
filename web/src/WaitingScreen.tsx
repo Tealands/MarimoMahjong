@@ -16,8 +16,8 @@ export default function WaitingScreen({ room, player, error, onBack, onStart, on
   onRemoveBot: (id: string) => void;
 }) {
   const [botKind, setBotKind] = useState<BotKind>("kokushi");
-  const isSanma = room.mode === "three" || ((room.mode === "stack" || room.mode === "raise") && room.capacity === 3);
-  const playable = room.mode === "combo" || room.mode === "stack" || room.mode === "three" || room.mode === "four";
+  const isSanma = room.mode === "three" || ((room.mode === "stack" || room.mode === "raise" || room.mode === "open") && room.capacity === 3);
+  const playable = room.mode === "combo" || room.mode === "stack" || room.mode === "three" || room.mode === "four" || room.mode === "raise" || room.mode === "open" || room.mode === "honki";
   return (
     <main className="waiting-page">
       <header className="waiting-header">
@@ -100,7 +100,7 @@ export default function WaitingScreen({ room, player, error, onBack, onStart, on
             </div>
             <div className="waiting-start">
               <button type="button" data-sound="none" disabled={!playable || room.players.length !== room.capacity || room.hostId !== player.id} onClick={onStart}>{room.mode === "stack" ? "山積みを開始" : "対局を開始"} <span aria-hidden="true">→</span></button>
-              <p>{!playable ? "このモードの対局は今後実装予定です。" : room.hostId !== player.id ? "ホストの開始をお待ちください。" : room.players.length !== room.capacity ? `${room.capacity}人揃うと開始できます。` : room.mode === "stack" ? "山積みを開始できます。対局は未実装です。" : "対局を開始できます。"}</p>
+              <p>{!playable ? "このモードの対局は今後実装予定です。" : room.hostId !== player.id ? "ホストの開始をお待ちください。" : room.players.length !== room.capacity ? `${room.capacity}人揃うと開始できます。` : room.mode === "stack" ? "山積みを開始すると、そのまま対局できます。" : "対局を開始できます。"}</p>
             </div>
           </aside>
         </div>

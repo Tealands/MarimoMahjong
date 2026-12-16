@@ -6,6 +6,17 @@ import { M_LEAGUE_DEFAULTS } from "./tableSettings";
 import WaitingScreen from "./WaitingScreen";
 import App from "./App";
 import { modeForCapacity } from "./modes";
+import { resumeKeyForWindow } from "./useLobby";
+
+describe("debug player sessions", () => {
+  it("uses a separate resume key for each debug frame while preserving the normal key", () => {
+    const keys = [1, 2, 3, 4].map((player) => resumeKeyForWindow(`shigers-debug-player-${player}`));
+    expect(new Set(keys).size).toBe(4);
+    expect(keys).not.toContain(resumeKeyForWindow(""));
+    expect(resumeKeyForWindow("shigers-debug-player-5")).toBe("shigers-combo-resume");
+    expect(resumeKeyForWindow("")).toBe("shigers-combo-resume");
+  });
+});
 
 describe("saved names", () => {
   afterEach(() => {
@@ -20,6 +31,26 @@ describe("saved names", () => {
     const html = renderToStaticMarkup(createElement(App));
     expect(html).toContain('value="Alice"');
     expect(html).toContain('value="Table"');
+  });
+
+  it.each([1, 2, 3, 4])("defaults debug frame %i to its own player name", (player) => {
+    vi.stubGlobal("window", { name: `shigers-debug-player-${player}` });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => key === "shigers-player-name" ? "Alice" : null,
+    });
+    const html = renderToStaticMarkup(createElement(App));
+    expect(html).toContain(`value="player${player}"`);
+    expect(html).not.toContain('value="Alice"');
+  });
+
+  it("restores a debug frame's saved name independently of the normal player name", () => {
+    vi.stubGlobal("window", { name: "shigers-debug-player-2" });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => key === "shigers-player-name-debug-2" ? "Bob" : key === "shigers-player-name" ? "Alice" : null,
+    });
+    const html = renderToStaticMarkup(createElement(App));
+    expect(html).toContain('value="Bob"');
+    expect(html).not.toContain('value="Alice"');
   });
 
   it("offers a single normal-mahjong card and a three/four-player selector", () => {
@@ -98,6 +129,7 @@ describe("lobby", () => {
   it.each([
     ["three", 3], ["combo", 2], ["honki", 4],
     ["stack", 3], ["stack", 4], ["raise", 3], ["raise", 4],
+    ["open", 3], ["open", 4],
   ])("creates a %s room for %i players and enforces its capacity", (mode, capacity) => {
     const lobby = new Lobby();
     for (let i = 1; i <= capacity + 1; i++) lobby.register(String(i), `Player ${i}`);
@@ -120,6 +152,16 @@ describe("lobby", () => {
     expect(lobby.create("1", "r", "Room", M_LEAGUE_DEFAULTS, "raise", 3, 3000)).toBeDefined();
     expect(lobby.create("1", "r", "Room", M_LEAGUE_DEFAULTS, "raise", 3, undefined)).toBeDefined();
     expect(lobby.snapshot()).toEqual([]);
+  });
+
+  it.each([3, 4])("starts open mahjong for %i players", (capacity) => {
+    const lobby = new Lobby();
+    for (let index = 1; index <= capacity; index++) lobby.register(String(index), `Player ${index}`);
+    lobby.create("1", "room", "Open Table", M_LEAGUE_DEFAULTS, "open", capacity, undefined);
+    for (let index = 2; index <= capacity; index++) lobby.join(String(index), "room");
+    expect(lobby.start("1")).toBeUndefined();
+    expect(lobby.gameView("1")).not.toBeNull();
+    expect(lobby.gameView("1")?.openMahjong).not.toBeNull();
   });
 });
 

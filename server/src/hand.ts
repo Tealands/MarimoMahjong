@@ -1,3 +1,6 @@
+/// <reference path="./majiang-core.d.ts" />
+import Majiang from "@kobalab/majiang-core";
+
 export const RED_FIVES = [34, 35, 36] as const;
 const FIVE_TYPES = [4, 13, 22] as const;
 const ORPHANS = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
@@ -57,4 +60,193 @@ export function waitingTiles(hand: number[], melds: number[][]): number[] {
   for (const tile of [...hand, ...melds.flat()]) counts[tileType(tile)]++;
   return Array.from({ length: 34 }, (_, tile) => tile).filter((tile) =>
     counts[tile] < 4 && isWinningHand([...hand, tile], melds.length));
+}
+
+export type Yaku = { name: string; han: number; yakuman: boolean };
+export type WinScore = {
+  yaku: Yaku[];
+  han: number;
+  fu: number;
+  points: number;
+  payment?: number;
+  redDora: number;
+  dora: number;
+};
+
+type MeldInfo = {
+  kind: "chi" | "pon" | "kan" | "ankan" | "kakan";
+  tiles: number[];
+  from?: number | null;
+  calledIndex?: number | null;
+};
+
+const SUITS = ["m", "p", "s", "z"] as const;
+const BONUS_YAKU = new Set(["ドラ", "赤ドラ", "裏ドラ"]);
+
+function tileCode(tile: number): string {
+  const type = tileType(tile);
+  if (!Number.isInteger(type) || type < 0 || type >= 34) throw new RangeError(`Invalid tile: ${tile}`);
+  const suit = SUITS[Math.floor(type / 9)] ?? "z";
+  const number = RED_FIVES.includes(tile as typeof RED_FIVES[number]) ? 0 : type < 27 ? type % 9 + 1 : type - 26;
+  return `${suit}${number}`;
+}
+
+function concealedCode(tiles: number[]): string {
+  return SUITS.map((suit) => {
+    const digits = tiles
+      .filter((tile) => tileCode(tile)[0] === suit)
+      .sort((a, b) => tileType(a) - tileType(b) || a - b)
+      .map((tile) => tileCode(tile)[1])
+      .join("");
+    return digits ? `${suit}${digits}` : "";
+  })
+    .filter((group) => group.length > 0)
+    .join("");
+}
+
+function doraNext(indicator: number): number {
+  const type = tileType(indicator);
+  if (type >= 27 && type <= 30) return 27 + (type - 27 + 1) % 4;
+  if (type >= 31) return 31 + (type - 31 + 1) % 3;
+  return Math.floor(type / 9) * 9 + (type % 9 + 1) % 9;
+}
+
+function countDora(tiles: number[], indicators: number[]): number {
+  const doraTypes = new Set(indicators.map(doraNext));
+  return tiles.reduce((count, tile) => count + (doraTypes.has(tileType(tile)) ? 1 : 0), 0);
+}
+
+function meldCode(meld: MeldInfo, seatWind: number): string {
+  const tiles = [...meld.tiles].sort((a, b) => tileType(a) - tileType(b) || a - b);
+  if (meld.kind === "chi") {
+    const calledIndex = meld.calledIndex ?? 0;
+    const calledTile = meld.tiles[calledIndex];
+    const digits = tiles.map((tile) => `${tileCode(tile)[1]}${tile === calledTile ? "-" : ""}`).join("");
+    return `${tileCode(tiles[0])[0]}${digits}`;
+  }
+  const digits = tiles.map((tile) => tileCode(tile)[1]).sort((a, b) => Number(b) - Number(a)).join("");
+  if (meld.kind === "ankan") return `${tileCode(tiles[0])[0]}${digits}`;
+  return `${tileCode(tiles[0])[0]}${digits}${meldDirection(meld, seatWind)}`;
+}
+
+function meldDirection(meld: MeldInfo, seatWind: number): string {
+  if (meld.from === null || meld.from === undefined) return "+";
+  const direction = ["", "+", "=", "-"][(meld.from - seatWind + 4) % 4];
+  if (!direction) throw new Error("Invalid meld source");
+  return direction;
+}
+
+function normalizedYakuName(name: string): string {
+  if (name.startsWith("翻牌 ")) return `役牌：${name.slice(3)}`;
+  if (name.startsWith("自風 ") || name.startsWith("場風 ")) return `役牌：${name.slice(3)}`;
+  if (name.startsWith("国士無双")) return "国士無双";
+  return name;
+}
+
+function doraHan(yaku: Yaku[], name: string): number {
+  return yaku.find((item) => item.name === name)?.han ?? 0;
+}
+
+export function hasWinningYaku(score: WinScore): boolean {
+  return score.yaku.some((item) => item.han > 0 && item.name !== "役なし" && !BONUS_YAKU.has(item.name));
+}
+
+export function scoreWinningHand(options: {
+  hand: number[];
+  melds: MeldInfo[];
+  winningTile: number;
+  kind: "tsumo" | "ron";
+  riichi: boolean;
+  openRiichi?: boolean;
+  seatWind?: number;
+  roundWind?: number;
+  from?: number;
+  chankan?: boolean;
+  rinshan?: boolean;
+  ippatsu: boolean;
+  doubleRiichi: boolean;
+  isDealer: boolean;
+  seatCount: number;
+  indicators: number[];
+  atozuke: boolean;
+  openTanyao: boolean;
+  tsumoFirstTurn: boolean;
+  ronFirstTurn: boolean;
+  haitei: boolean;
+  houtei: boolean;
+}): WinScore {
+  const seatWind = options.seatWind ?? (options.isDealer ? 0 : 1);
+  if (options.hand.length !== 13 - options.melds.length * 3 ||
+    options.melds.length > 4 || options.seatCount < 3 || options.seatCount > 4 ||
+    !Number.isInteger(seatWind) || seatWind < 0 || seatWind > 3) {
+    throw new RangeError("Invalid winning hand");
+  }
+
+  const concealed = concealedCode(options.hand);
+  const drawn = options.kind === "tsumo" ? tileCode(options.winningTile) : "";
+  const melds = options.melds.map((meld) => `,${meldCode(meld, seatWind)}`).join("");
+  const hand = Majiang.Shoupai.fromString(concealed + drawn + melds);
+  const direction = options.from === undefined
+    ? "+"
+    : ["", "+", "=", "-"][(options.from - seatWind + 4) % 4];
+  if (options.kind === "ron" && !direction) throw new Error("Invalid ron source");
+  const result = Majiang.Util.hule(hand, options.kind === "ron" ? `${tileCode(options.winningTile)}${direction}` : null,
+    Majiang.Util.hule_param({
+      rule: Majiang.rule({
+        "クイタンあり": options.openTanyao,
+        "ダブル役満あり": false,
+      }),
+      zhuangfeng: options.roundWind ?? 0,
+      menfeng: seatWind,
+      lizhi: options.openRiichi ? 1 : options.doubleRiichi ? 2 : options.riichi ? 1 : 0,
+      yifa: options.ippatsu && options.riichi,
+      qianggang: options.chankan ?? false,
+      lingshang: options.rinshan ?? false,
+      haidi: options.haitei && options.kind === "tsumo" ? 1 :
+        options.houtei && options.kind === "ron" ? 2 : 0,
+      tianhu: options.tsumoFirstTurn ? options.isDealer ? 1 : 2 : 0,
+      baopai: options.indicators.map(tileCode),
+      fubaopai: null,
+    }));
+
+  const tiles = [...options.hand, ...options.melds.flatMap((meld) => meld.tiles), options.winningTile];
+  const redDora = tiles.filter((tile) => RED_FIVES.includes(tile as typeof RED_FIVES[number])).length;
+  const yaku: Yaku[] = (result?.hupai ?? []).map((item) => ({
+    name: normalizedYakuName(item.name),
+    han: typeof item.fanshu === "number" ? item.fanshu : 13,
+    yakuman: typeof item.fanshu === "string",
+  }));
+  const hasYaku = yaku.some((item) => item.han > 0 && !BONUS_YAKU.has(item.name));
+  if (options.openRiichi && hasYaku && !yaku.some((item) => item.yakuman)) {
+    const riichi = yaku.find((item) => item.name === "立直");
+    if (riichi) {
+      riichi.name = "オープン立直";
+      riichi.han = 2;
+    }
+  }
+  if (!hasYaku) {
+    yaku.push({ name: "役なし", han: 0, yakuman: false });
+    const doraCount = countDora(tiles, options.indicators);
+    if (doraCount && !yaku.some((item) => item.name === "ドラ")) {
+      yaku.push({ name: "ドラ", han: doraCount, yakuman: false });
+    }
+    if (redDora && !yaku.some((item) => item.name === "赤ドラ")) {
+      yaku.push({ name: "赤ドラ", han: redDora, yakuman: false });
+    }
+  }
+
+  const dora = countDora(tiles, options.indicators);
+  const han = hasYaku && result?.damanguan
+    ? yaku.filter((item) => item.yakuman).reduce((sum, item) => sum + item.han, 0)
+    : hasYaku
+      ? (result?.fanshu ?? 0) + (options.openRiichi && result?.fanshu ? 1 : 0)
+      : dora + redDora;
+  return {
+    yaku,
+    han,
+    fu: hasYaku ? result?.fu ?? 0 : 0,
+    points: hasYaku ? result?.defen ?? 0 : 0,
+    redDora: doraHan(yaku, "赤ドラ") || redDora,
+    dora,
+  };
 }

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>麻雀 4画面デバッグ</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #121212;
+      font-family: sans-serif;
+    }
+
+    /* 上部の簡易ツールバー */
+    .toolbar {
+      height: 36px;
+      background: #1e1e1e;
+      color: #eee;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-size: 13px;
+      border-bottom: 1px solid #333;
+    }
+
+    .toolbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .toolbar select,
+    .toolbar button {
+      background: #2c2c2c;
+      color: #fff;
+      border: 1px solid #555;
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .toolbar button:hover {
+      background: #3a3a3a;
+    }
+
+    /* 2×2 の四分割グリッド */
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      width: 100vw;
+      height: calc(100vh - 36px);
+    }
+
+    .cell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border: 1px solid #3a3a3a;
+      overflow: hidden;
+      background: #000;
+    }
+
+    /* プレイヤー識別ラベル */
+    .badge {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      z-index: 10;
+      background: rgba(0, 0, 0, 0.7);
+      color: #00e676;
+      border: 1px solid rgba(0, 230, 118, 0.5);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: bold;
+      pointer-events: none; /* クリックを下のゲーム画面に通す */
+    }
+
+    /* 縮小表示に対応するためのラッパー */
+    .frame-wrapper {
+      width: 100%;
+      height: 100%;
+      transform-origin: top left;
+    }
+
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="toolbar">
+    <div>麻雀 4画面デバッグビュー</div>
+    <div class="toolbar-controls">
+      <label for="scaleSelect">表示倍率:</label>
+      <select id="scaleSelect">
+        <option value="1" selected>100%（等倍）</option>
+        <option value="0.8">80%</option>
+        <option value="0.75">75%</option>
+        <option value="0.6">60%</option>
+        <option value="0.5">50%</option>
+      </select>
+      <button id="reloadAllBtn">全画面リロード</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- 左上：プレイヤー1 -->
+    <div class="cell">
+      <span class="badge">Player 1</span>
+      <div class="frame-wrapper">
+        <iframe name="shigers-debug-player-1" title="Player 1" src="/"></iframe>
+      </div>
+    </div>
+
+    <!-- 右上：プレイヤー2 -->
+    <div class="cell">
+      <span class="badge">Player 2</span>
+      <div class="frame-wrapper">
+        <iframe name="shigers-debug-player-2" title="Player 2" src="/"></iframe>
+      </div>
+    </div>
+
+    <!-- 左下：プレイヤー3 -->
+    <div class="cell">
+      <span class="badge">Player 3</span>
+      <div class="frame-wrapper">
+        <iframe name="shigers-debug-player-3" title="Player 3" src="/"></iframe>
+      </div>
+    </div>
+
+    <!-- 右下：プレイヤー4 -->
+    <div class="cell">
+      <span class="badge">Player 4</span>
+      <div class="frame-wrapper">
+        <iframe name="shigers-debug-player-4" title="Player 4" src="/"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const scaleSelect = document.getElementById('scaleSelect');
+    const reloadAllBtn = document.getElementById('reloadAllBtn');
+    const wrappers = document.querySelectorAll('.frame-wrapper');
+    const iframes = document.querySelectorAll('iframe');
+
+    // 倍率変更時に比率を保ったまま縮小表示
+    scaleSelect.addEventListener('change', (e) => {
+      const scale = parseFloat(e.target.value);
+      const inversePercent = (100 / scale) + '%';
+
+      wrappers.forEach((wrapper) => {
+        wrapper.style.transform = `scale(${scale})`;
+        wrapper.style.width = inversePercent;
+        wrapper.style.height = inversePercent;
+      });
+    });
+
+    // 4画面すべてを一括リロード
+    reloadAllBtn.addEventListener('click', () => {
+      iframes.forEach((iframe) => {
+        iframe.src = iframe.src;
+      });
+    });
+  </script>
+
+</body>
+</html>

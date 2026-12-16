@@ -13,6 +13,8 @@ export interface TableSettings {
   bust: boolean;
   abortiveDraws: boolean;
   sanmaKitaNuki: boolean;
+  openRiichi: boolean;
+  openRiichiYakuman: boolean;
 }
 
 // 途中流局は選択できるよう初期設定で有効にする。
@@ -24,6 +26,8 @@ export const M_LEAGUE_DEFAULTS: TableSettings = {
   bust: false,
   abortiveDraws: true,
   sanmaKitaNuki: true,
+  openRiichi: false,
+  openRiichiYakuman: false,
 };
 
 export const TABLE_SETTING_DEFS: TableSettingDef[] = [
@@ -34,4 +38,6 @@ export const TABLE_SETTING_DEFS: TableSettingDef[] = [
   { id: "bust", label: "トビ終了", description: "持ち点マイナスで終局" },
   { id: "abortiveDraws", label: "途中流局", description: "九種九牌などの途中流局" },
   { id: "sanmaKitaNuki", label: "北抜き", description: "北を抜きドラとして扱う", sanmaOnly: true },
+  { id: "openRiichi", label: "オープン立直", description: "手牌を公開して2翻の立直を宣言できる" },
+  { id: "openRiichiYakuman", label: "オープン立直への放銃を役満払い", description: "未立直者の放銃を役満払いとする" },
 ];
