@@ -75,6 +75,12 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
   box-shadow: 0 0 10px #9dc47f;
 }
 .topbar-count { margin-left: 9px; color: #e2e8e2; }
+.device-indicator {
+  padding: 4px 7px;
+  border: 1px solid rgba(183, 215, 158, 0.24);
+  color: #bdd0b4;
+  white-space: nowrap;
+}
 
 .hero {
   min-height: 380px;
@@ -377,10 +383,58 @@ footer {
 @media (max-width: 420px) {
   .brand { font-size: 10px; gap: 8px; }
   .topbar-right { font-size: 8px; }
+  .topbar-right > span:nth-child(2), .topbar-count { display: none; }
   .mode-grid { grid-template-columns: 1fr; }
   .settings-grid { grid-template-columns: 1fr; }
   .mode-card { min-height: 140px; }
   .raise-setting { gap: 7px; }
+}
+
+html[data-device="mobile"] body {
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
+html[data-device="mobile"] button,
+html[data-device="mobile"] input,
+html[data-device="mobile"] select {
+  min-height: 44px;
+}
+
+html[data-device="mobile"] .hero-art,
+html[data-device="mobile"] .hero-meta,
+html[data-device="mobile"] .section-note {
+  display: none;
+}
+
+html[data-device="mobile"] .hero {
+  grid-template-columns: 1fr;
+}
+
+html[data-device="mobile"] .shell {
+  padding-left: 4%;
+  padding-right: 4%;
+}
+
+html[data-device="mobile"] .mode-grid,
+html[data-device="mobile"] .settings-grid {
+  grid-template-columns: 1fr;
+}
+
+html[data-device="mobile"] .mode-card {
+  min-height: 128px;
+}
+
+html[data-device="mobile"] .lobby-form,
+html[data-device="mobile"] .lobby-form label,
+html[data-device="mobile"] .lobby-room-name,
+html[data-device="mobile"] .lobby-form input,
+html[data-device="mobile"] .lobby-room-name input {
+  width: 100%;
+}
+
+html[data-device="desktop"] .device-indicator {
+  border-style: solid;
 }
 
 @media (prefers-reduced-motion: reduce) {

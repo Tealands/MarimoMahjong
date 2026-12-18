@@ -10,6 +10,7 @@ import { debugPlayerNumber, useLobby } from "./useLobby";
 import { playSounds } from "./sounds";
 import { startBgm, type BgmScene } from "./bgm";
 import AudioSettings from "./AudioSettings";
+import { useBrowserDevice } from "./device";
 import {
   M_LEAGUE_DEFAULTS,
   TABLE_SETTING_DEFS,
@@ -20,6 +21,7 @@ const PLAYER_NAME_KEY = "shigers-player-name";
 const ROOM_NAME_KEY = "shigers-room-name";
 
 function App() {
+  const device = useBrowserDevice();
   const debugPlayer = debugPlayerNumber(typeof window === "undefined" ? "" : window.name);
   const playerNameKey = debugPlayer ? `${PLAYER_NAME_KEY}-debug-${debugPlayer}` : PLAYER_NAME_KEY;
   const defaultPlayerName = debugPlayer ? `player${debugPlayer}` : "";
@@ -112,6 +114,9 @@ function App() {
         <div className="topbar-right">
           <span className="status-dot" />
           <span>ONLINE TABLES</span>
+          <span className="device-indicator" aria-label={`ブラウザー判定: ${device.kind}`}>
+            {device.kind === "mobile" ? "スマートフォン" : device.kind === "tablet" ? "タブレット" : "PC"}
+          </span>
           <span className="topbar-count">{lobby.player ? `${lobby.rooms.length} ROOMS` : "未接続"}</span>
         </div>
       </header>
