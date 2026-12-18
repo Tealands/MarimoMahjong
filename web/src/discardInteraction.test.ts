@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ComboGame } from "../../server/src/combo";
+import { ComboGame, type ComboView } from "../../server/src/combo";
 import type { Room } from "../../server/src/lobby";
 import ComboScreen from "./ComboScreen";
 import { M_LEAGUE_DEFAULTS } from "./tableSettings";
@@ -128,6 +128,65 @@ describe("discard interaction", () => {
     expect(result.onDiscard).not.toHaveBeenCalled();
     key("Enter", "Enter");
     expect(result.onDiscard).toHaveBeenCalledOnce();
+  });
+
+  it("places all call choices on the table and submits the selected seat and choice", () => {
+    const result = setup();
+    renderer = result.renderer;
+    const calls: ComboView["calls"] = {
+      from: 2, tile: 4, source: "discard",
+      options: [
+        { seat: 0, choices: [{ kind: "pon", indices: [0, 1], tiles: [4, 4], forbidden: [] }] },
+        { seat: 1, choices: [
+          { kind: "chi", indices: [0, 1], tiles: [2, 3], forbidden: [] },
+          { kind: "chi", indices: [1, 2], tiles: [3, 5], forbidden: [] },
+          { kind: "kan", indices: [0, 1, 2], tiles: [4, 4, 4], forbidden: [] },
+        ] },
+      ],
+    };
+    const game = { ...result.props.game, calls };
+    act(() => { renderer!.update(createElement(ComboScreen, { ...result.props, game })); });
+    const board = renderer.root.findByProps({ className: "mahjong-board combo-board" });
+    const actions = board.findByProps({ "aria-label": "卓上の対局操作" });
+    const south = actions.findByProps({ "aria-label": "南家の鳴き" });
+    expect(south.findAllByType("button")).toHaveLength(4);
+    click(south.findAllByType("button")[1]);
+    expect(result.props.onCall).toHaveBeenCalledExactlyOnceWith(1, 1, game.revision);
+    expect(actions.findAllByType("button").every((button) => button.props.disabled)).toBe(true);
+
+    const next = { ...game, revision: game.revision + 1 };
+    act(() => { renderer!.update(createElement(ComboScreen, { ...result.props, game: next })); });
+    click(renderer.root.findByProps({ "aria-label": "東家の鳴き" }).findAllByType("button")[1]);
+    expect(result.props.onCall).toHaveBeenLastCalledWith(0, null, next.revision);
+  });
+
+  it("keeps keyboard calls, self-kan, disabled states, and spectator restrictions", () => {
+    const result = setup(false);
+    renderer = result.renderer;
+    const calls: ComboView["calls"] = {
+      from: 2, tile: 4, source: "discard",
+      options: [{ seat: 0, choices: [{ kind: "pon", indices: [0, 1], tiles: [4, 4], forbidden: [] }] }],
+    };
+    const game = { ...result.props.game, calls };
+    act(() => { renderer!.update(createElement(ComboScreen, { ...result.props, game })); });
+    const key = (name: string, code: string) => {
+      const event = Object.assign(new Event("keydown", { cancelable: true }), { key: name, code });
+      act(() => { window.dispatchEvent(event); });
+    };
+    key("i", "KeyI");
+    expect(renderer.root.findByProps({ "aria-label": "東家の鳴き" }).findAllByType("button")[0].props["aria-pressed"]).toBe(true);
+    key("Enter", "Enter");
+    expect(result.props.onCall).toHaveBeenCalledExactlyOnceWith(0, 0, game.revision);
+    const next = { ...game, calls: null, revision: game.revision + 1, selfKans: [{ kind: "ankan" as const, tile: 4 }] };
+    act(() => { renderer!.update(createElement(ComboScreen, { ...result.props, game: next, connected: false })); });
+    const board = renderer.root.findByProps({ className: "mahjong-board combo-board" });
+    expect(board.findByProps({ "aria-label": "対局操作" }).findAllByType("button").every((button) => button.props.disabled)).toBe(true);
+    act(() => { renderer!.update(createElement(ComboScreen, { ...result.props, game: next })); });
+    const kan = renderer.root.findByProps({ "aria-label": "対局操作" }).findAllByType("button").find((button) => button.children.join("").includes("暗カン"))!;
+    click(kan);
+    expect(result.props.onKan).toHaveBeenCalledExactlyOnceWith("ankan", 4, next.revision);
+    act(() => { renderer!.update(createElement(ComboScreen, { ...result.props, game: { ...next, spectatorPerspective: 0 } })); });
+    expect(renderer.root.findAllByProps({ "aria-label": "卓上の対局操作" })).toHaveLength(0);
   });
 
   it("shows the server countdown despite clock skew and freezes it during the grace period", () => {

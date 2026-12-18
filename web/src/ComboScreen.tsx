@@ -233,35 +233,6 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
             ))}
           </div>}
           {error && <p className="lobby-error" role="alert">{error}</p>}
-          {!spectator && game.calls && game.calls.options.map(({ seat, choices }) => (
-            <div className="combo-actions" key={seat} aria-label={`${winds[seat]}家の鳴き`}>
-              <p>{winds[seat]}家：{winds[game.calls!.from]}家の{game.calls!.source === "kan" ? "カン牌" : "捨て牌"} {tileData(game.calls!.tile).label}への操作</p>
-              {choices.map((choice, index) => (
-                <button type="button" disabled={!canAct} key={index} aria-pressed={currentAction?.seat === seat && currentAction.kind === choice.kind && currentAction.index === index} onClick={() => { setPendingRevision(game.revision); onCall(seat, index, game.revision); }}>
-                  {callNames[choice.kind]} [{choice.kind === "pon" ? "I" : choice.kind === "chi" ? "O" : choice.kind === "kan" ? "P" : "J"}]{choice.tiles.length > 0 && `（${choice.tiles.map((tile) => tileData(tile).label).join("・")}）`}
-                </button>
-              ))}
-              <button type="button" disabled={!canAct} aria-pressed={currentAction?.seat === seat && currentAction.kind === "pass"} onClick={() => { setPendingRevision(game.revision); onCall(seat, null, game.revision); }}>見送る [N]</button>
-            </div>
-          ))}
-          {!spectator && !game.calls && selectedSeat === game.turn && (game.selfKans.length > 0 || game.riichiDiscards.length > 0 || game.canTsumo || game.canAbortNineTerminals || game.canKita) && (
-            <div className="combo-actions" aria-label="対局操作">
-              {game.riichiDiscards.length > 0 && (
-                <button type="button" disabled={!canAct} aria-pressed={(declaringRiichi && !declaring.open) || currentAction?.kind === "riichi"} onClick={() => { setSelectedAction(null); setSelectedTile(null); setDeclaring(declaringRiichi && !declaring.open ? null : { seat: selectedSeat, revision: game.revision, open: false }); }}>リーチ [U]</button>
-              )}
-              {room.settings.openRiichi && game.riichiDiscards.length > 0 && (
-                <button type="button" disabled={!canAct} aria-pressed={declaringRiichi && declaring.open} onClick={() => { setSelectedAction(null); setSelectedTile(null); setDeclaring(declaringRiichi && declaring.open ? null : { seat: selectedSeat, revision: game.revision, open: true }); }}>オープン立直</button>
-              )}
-              {game.selfKans.map((option) => (
-                <button type="button" key={`${option.kind}-${option.tile}`} disabled={!canAct} aria-pressed={currentAction?.kind === "kan" && game.selfKans[currentAction.index] === option} onClick={() => { setPendingRevision(game.revision); onKan(option.kind, option.tile, game.revision); }}>
-                  {callNames[option.kind]} [P]（{tileData(option.tile).label}）
-                </button>
-              ))}
-              {game.canTsumo && <button type="button" disabled={!canAct} aria-pressed={currentAction?.kind === "tsumo"} onClick={() => { setPendingRevision(game.revision); onTsumo(game.revision); }}>ツモ [K]</button>}
-              {game.canKita && <button type="button" disabled={!canAct} aria-pressed={currentAction?.kind === "kita"} onClick={() => { setPendingRevision(game.revision); onKita(game.revision); }}>北抜き [L]</button>}
-              {game.canAbortNineTerminals && <button type="button" disabled={!canAct} onClick={() => { setPendingRevision(game.revision); onAbortNineTerminals(game.revision); }}>九種九牌で流局</button>}
-            </div>
-          )}
           <p className="combo-status" role="status">
             {!connected ? "接続が切れました。再接続しています。" :
               game.pausedForDisconnect ? "プレイヤーの接続が切れています。対局を一時停止します。" :
@@ -360,6 +331,40 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
               <span>{game.finished ? "対局終了" : `${winds[game.turn]}家の手番`}</span>
               {game.seats.some((seat) => seat.riichi) && <span className="combo-riichi-stick">リーチ棒 {game.seats.filter((seat) => seat.riichi).length}</span>}
             </div>
+            {!spectator && ((game.calls && game.calls.options.length > 0) || (!game.calls && selectedSeat === game.turn &&
+              (game.selfKans.length > 0 || game.riichiDiscards.length > 0 || game.canTsumo || game.canAbortNineTerminals || game.canKita))) && (
+              <div className="combo-board-actions" role="region" aria-label="卓上の対局操作">
+                {game.calls && game.calls.options.map(({ seat, choices }) => (
+                  <div className="combo-actions" role="group" key={seat} aria-label={`${winds[seat]}家の鳴き`}>
+                    <p>{winds[seat]}家：{winds[game.calls!.from]}家の{game.calls!.source === "kan" ? "カン牌" : "捨て牌"} {tileData(game.calls!.tile).label}への操作</p>
+                    {choices.map((choice, index) => (
+                      <button type="button" disabled={!canAct} key={index} aria-pressed={currentAction?.seat === seat && currentAction.kind === choice.kind && currentAction.index === index} onClick={() => { setPendingRevision(game.revision); onCall(seat, index, game.revision); }}>
+                        {callNames[choice.kind]} [{choice.kind === "pon" ? "I" : choice.kind === "chi" ? "O" : choice.kind === "kan" ? "P" : "J"}]{choice.tiles.length > 0 && `（${choice.tiles.map((tile) => tileData(tile).label).join("・")}）`}
+                      </button>
+                    ))}
+                    <button type="button" disabled={!canAct} aria-pressed={currentAction?.seat === seat && currentAction.kind === "pass"} onClick={() => { setPendingRevision(game.revision); onCall(seat, null, game.revision); }}>見送る [N]</button>
+                  </div>
+                ))}
+                {!game.calls && selectedSeat === game.turn && (
+                  <div className="combo-actions" role="group" aria-label="対局操作">
+                    {game.riichiDiscards.length > 0 && (
+                      <button type="button" disabled={!canAct} aria-pressed={(declaringRiichi && !declaring.open) || currentAction?.kind === "riichi"} onClick={() => { setSelectedAction(null); setSelectedTile(null); setDeclaring(declaringRiichi && !declaring.open ? null : { seat: selectedSeat, revision: game.revision, open: false }); }}>リーチ [U]</button>
+                    )}
+                    {room.settings.openRiichi && game.riichiDiscards.length > 0 && (
+                      <button type="button" disabled={!canAct} aria-pressed={declaringRiichi && declaring.open} onClick={() => { setSelectedAction(null); setSelectedTile(null); setDeclaring(declaringRiichi && declaring.open ? null : { seat: selectedSeat, revision: game.revision, open: true }); }}>オープン立直</button>
+                    )}
+                    {game.selfKans.map((option) => (
+                      <button type="button" key={`${option.kind}-${option.tile}`} disabled={!canAct} aria-pressed={currentAction?.kind === "kan" && game.selfKans[currentAction.index] === option} onClick={() => { setPendingRevision(game.revision); onKan(option.kind, option.tile, game.revision); }}>
+                        {callNames[option.kind]} [P]（{tileData(option.tile).label}）
+                      </button>
+                    ))}
+                    {game.canTsumo && <button type="button" disabled={!canAct} aria-pressed={currentAction?.kind === "tsumo"} onClick={() => { setPendingRevision(game.revision); onTsumo(game.revision); }}>ツモ [K]</button>}
+                    {game.canKita && <button type="button" disabled={!canAct} aria-pressed={currentAction?.kind === "kita"} onClick={() => { setPendingRevision(game.revision); onKita(game.revision); }}>北抜き [L]</button>}
+                    {game.canAbortNineTerminals && <button type="button" disabled={!canAct} onClick={() => { setPendingRevision(game.revision); onAbortNineTerminals(game.revision); }}>九種九牌で流局</button>}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="own-hand" aria-label={`${winds[selectedSeat]}家の手牌`}>
               {hand.map((tile, index) => {
                 const face = tileData(tile);

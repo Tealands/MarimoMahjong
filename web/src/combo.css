@@ -5,9 +5,11 @@
 .spectator-tile { cursor: default; }
 .spectator-tile:hover { transform: none; box-shadow: 0 .35cqw 0 #b5b4a1, 0 .5cqw .7cqw #10251c88; }
 .combo-status { min-height: 36px; margin: 10px 0; color: #c5d9c2; font-size: 12px; line-height: 1.6; }
-.combo-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.combo-board-actions { position: absolute; z-index: 3; left: 4%; right: 4%; bottom: 21%; max-height: 48%; overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid #718a69; background: #10251ef2; box-shadow: 0 4px 12px #0008; }
+.combo-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.combo-actions + .combo-actions { margin-top: 8px; }
 .combo-actions p { width: 100%; margin: 0; color: #d3e6c6; font-size: 12px; }
-.combo-actions button { padding: 8px; border: 1px solid #718a69; background: #23392c; color: #d3e6c6; cursor: pointer; font-size: 11px; }
+.combo-actions button { min-width: 44px; min-height: 44px; max-width: 100%; padding: 8px; border: 1px solid #718a69; background: #23392c; color: #d3e6c6; cursor: pointer; font-size: 12px; overflow-wrap: anywhere; }
 .combo-actions button:disabled { opacity: .5; cursor: default; }
 .combo-actions button[aria-pressed="true"] { background: #a9c999; color: #182b1c; }
 .combo-melds { position: absolute; display: flex; gap: .6cqw; }
