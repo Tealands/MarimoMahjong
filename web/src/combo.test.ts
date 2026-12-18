@@ -263,7 +263,7 @@ describe("abortive draws", () => {
     expect(game.view("a", []).finished).toBe(enabled);
   });
 
-  it("prioritizes ron on the fourth matching wind over four winds", () => {
+  it("does not allow ron on the fourth matching wind after discarding that wind", () => {
     const waiting = [0, 0, 8, 9, 17, 18, 26, 28, 29, 30, 31, 32, 33];
     const game = riggedGame([[...waiting.slice(0, -1), 27], [27], [27], [27]], 33, [4, 5, 6], undefined, true);
     for (let seat = 0; seat < 4; seat++) {
@@ -272,11 +272,8 @@ describe("abortive draws", () => {
       expect(game.discard(owner, state.seats[seat].hand!.indexOf(27), state.revision, false)).toBeUndefined();
       if (seat < 3) passCalls(game);
     }
-    expect(game.view("a", []).finished).toBe(false);
-    chooseCall(game, "a", 0, "ron");
-    passCalls(game);
-    expect(game.view("a", []).result?.winners).toEqual([0]);
-    expect(game.view("a", []).abortiveDraw).toBeNull();
+    expect(game.view("a", []).result).toBeNull();
+    expect(game.view("a", []).abortiveDraw).toEqual({ reason: "fourWinds", seat: null });
   });
 
   it.each([true, false])("applies four riichi according to the setting: %s", (enabled) => {
@@ -796,6 +793,27 @@ describe("combo calls", () => {
     passCalls(game);
     expect(game.view("a", []).result).toEqual({ kind: "ron", winners: [2], from: 0, tile: 0 });
     expect(game.view("a", []).seats[0].melds).toEqual([]);
+  });
+
+  it("does not offer robbing a concealed kan while furiten", () => {
+    const orphans = [8, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+    const game = riggedGame([[0, 0, 0], [], orphans, []], 0);
+    game["seats"][2].missedRon = true;
+    expect(game.kan("a", "ankan", 0, 0, false)).toBeUndefined();
+    expect(game.view("b", []).calls).toBeNull();
+    expect(game.view("a", []).seats[0].melds[0].kind).toBe("ankan");
+  });
+
+  it("treats a discarded red five as the same tile as a normal five for furiten", () => {
+    const waiting = [2, 3, 9, 10, 11, 18, 19, 20, 27, 27, 27, 28, 28];
+    const game = riggedGame([waiting, [], [], []], RED_FIVES[0], [4]);
+    expect(game.discard("a", 13, 0, false)).toBeUndefined();
+    passCalls(game);
+    const view = game.view("a", []);
+    expect(view.turn).toBe(1);
+    expect(game.discard("a", 13, view.revision, false)).toBeUndefined();
+    const calls = game.view("a", []).calls;
+    expect(calls?.options.find((option) => option.seat === 0)?.choices.some((choice) => choice.kind === "ron") ?? false).toBe(false);
   });
 
   it("completes a concealed kan and draws after the ron opportunity is declined", () => {

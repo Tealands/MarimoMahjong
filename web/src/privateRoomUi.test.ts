@@ -40,7 +40,7 @@ it("configures private creation and submits player or spectator credentials", ()
   expect(spectatorSetting.props.checked).toBe(false);
   act(() => { spectatorSetting.props.onChange({ target: { checked: true } }); });
   act(() => { createButton.props.onClick(); });
-  expect(fakes.create.mock.calls[0][5]).toEqual({ password: "test-password", spectatorPasswordRequired: true });
+  expect(fakes.create.mock.calls[0][4]).toEqual({ password: "test-password", spectatorPasswordRequired: true });
 
   act(() => { label(renderer, "参加コード").findByType("input").props.onChange({ target: { value: "ABCD" } }); });
   const joinPassword = renderer.root.findAllByType("label").filter((item) => item.children[0] === "パスワード")[0].findByType("input");
@@ -70,13 +70,13 @@ it("defaults public rooms to player-only passwords and permits changing both rol
   const creationPassword = renderer.root.findAllByType("label").filter((item) => item.children[0] === "パスワード")[1].findByType("input");
   act(() => { creationPassword.props.onChange({ target: { value: "test-password" } }); });
   act(() => { createButton.props.onClick(); });
-  expect(fakes.create.mock.calls[0][6]).toEqual({ password: "test-password", playerPasswordRequired: true, spectatorPasswordRequired: false });
+  expect(fakes.create.mock.calls[0][5]).toEqual({ password: "test-password", playerPasswordRequired: true, spectatorPasswordRequired: false });
   act(() => { playerSetting.props.onChange({ target: { checked: false } }); });
   expect(createButton.props.disabled).toBe(false);
   act(() => { createButton.props.onClick(); });
-  expect(fakes.create.mock.calls[1][6]).toEqual({ password: "", playerPasswordRequired: false, spectatorPasswordRequired: false });
+  expect(fakes.create.mock.calls[1][5]).toEqual({ password: "", playerPasswordRequired: false, spectatorPasswordRequired: false });
   act(() => { spectatorSetting.props.onChange({ target: { checked: true } }); });
   act(() => { createButton.props.onClick(); });
-  expect(fakes.create.mock.calls[2][6]).toEqual({ password: "test-password", playerPasswordRequired: false, spectatorPasswordRequired: true });
+  expect(fakes.create.mock.calls[2][5]).toEqual({ password: "test-password", playerPasswordRequired: false, spectatorPasswordRequired: true });
   act(() => { renderer.unmount(); });
 });

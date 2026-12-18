@@ -24,27 +24,21 @@ describe("getRaiseBonusHan", () => {
 });
 
 describe("raise mahjong game", () => {
-  it.each([[3, 8000], [4, 2000]] as const)(
-    "starts a %i-player game with raise stake %i",
-    (capacity, stake) => {
+  it.each([3, 4] as const)(
+    "starts a %i-player game without a preselected raise stake",
+    (capacity) => {
       const lobby = new Lobby();
       for (let index = 0; index < capacity; index++) {
         lobby.register(String(index), `Player ${index}`);
       }
-      lobby.create("0", "room", "Raise Table", M_LEAGUE_DEFAULTS, "raise", capacity, stake);
+      lobby.create("0", "room", "Raise Table", M_LEAGUE_DEFAULTS, "raise", capacity);
       for (let index = 1; index < capacity; index++) {
         lobby.join(String(index), "room");
       }
       expect(lobby.start("0")).toBeUndefined();
       const view = lobby.gameView("0")!;
-      expect(view.raise).toEqual({
-        stake,
-        bonusHan: getRaiseBonusHan(stake),
-        pot: 0,
-      });
-      expect(view.raiseStake).toBe(stake);
-      expect(view.raisePot).toBe(0);
-      expect(view.raiseBonusHan).toBe(getRaiseBonusHan(stake));
+      expect(view.raise).toEqual({ pot: 0 });
+      expect(view).not.toHaveProperty("raiseStake");
     },
   );
 });

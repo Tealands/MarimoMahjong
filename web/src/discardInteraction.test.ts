@@ -80,6 +80,30 @@ describe("discard interaction", () => {
     expect(result.onDiscard).toHaveBeenCalledExactlyOnceWith(drawnIndex, result.props.game.revision, true, false);
   });
 
+  it("sends the selected raise rate with the riichi discard", () => {
+    const result = setup(false);
+    renderer = result.renderer;
+    result.props.room.mode = "raise";
+    const drawnIndex = result.props.game.seats[0].hand!.length;
+    result.props.game.riichiDiscards = [drawnIndex];
+    result.props.game.match = {
+      length: "east",
+      round: 0,
+      honba: 0,
+      riichiPot: 0,
+      scores: [25000, 25000, 25000, 25000],
+      finished: false,
+      canContinue: false,
+    };
+    act(() => { renderer!.update(createElement(ComboScreen, result.props)); });
+    click(renderer.root.findAllByType("button").find((button) => button.children.includes("リーチ [U]"))!);
+    const rate = renderer.root.findAllByType("label").find((label) => label.children.includes("今回のリーチ供託額"))!.findByType("select");
+    act(() => { rate.props.onChange({ currentTarget: { value: "4000" } }); });
+    click(tiles(renderer)[drawnIndex]);
+
+    expect(result.onDiscard).toHaveBeenCalledExactlyOnceWith(drawnIndex, result.props.game.revision, true, false, 4000);
+  });
+
   it("clears selection after a revision change, a seat change, or a pause", () => {
     const result = setup();
     renderer = result.renderer;

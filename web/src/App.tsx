@@ -4,7 +4,6 @@ import WaitingScreen from "./WaitingScreen";
 import ComboScreen from "./ComboScreen";
 import StackScreen from "./StackScreen";
 import TileFace from "./TileFace";
-import { getRaiseBonusHan, RAISE_STAKES } from "./raise";
 import { modeForCapacity, selectableModes, type ModeId } from "./modes";
 import { debugPlayerNumber, useLobby } from "./useLobby";
 import { playSounds } from "./sounds";
@@ -33,7 +32,6 @@ function App() {
   const defaultPlayerName = debugPlayer ? `player${debugPlayer}` : "";
   const [selectedMode, setSelectedMode] = useState<ModeId>("four");
   const [selectedCapacity, setSelectedCapacity] = useState(4);
-  const [raiseStake, setRaiseStake] = useState<number>(RAISE_STAKES[0]);
   const [settings, setSettings] = useState<TableSettings>(M_LEAGUE_DEFAULTS);
   const [timeLimitInput, setTimeLimitInput] = useState(String(M_LEAGUE_DEFAULTS.timeLimitSeconds));
   const [roomVisibility, setRoomVisibility] = useState<"public" | "private">("public");
@@ -345,30 +343,17 @@ function App() {
             </select>
           </label>
         )}
-        {selectedMode === "raise" ? (
-          <label className="raise-setting">
-            <span>リーチ供託</span>
-            <select
-              value={raiseStake}
-              onChange={(event) => setRaiseStake(Number(event.target.value))}
-            >
-              {RAISE_STAKES.map((stake) => (
-                <option key={stake} value={stake}>{stake.toLocaleString()}点</option>
-              ))}
-            </select>
-            <span className="bonus">和了時 +{getRaiseBonusHan(raiseStake)}翻</span>
-          </label>
-        ) : (
-          <p className="setup-hint">
-            {selectedMode === "honki"
+        <p className="setup-hint">
+          {selectedMode === "raise"
+            ? "供託額はリーチ宣言の直前に選択します"
+            : selectedMode === "honki"
               ? "役満パートナーBotの設定は対局前に選択できます"
               : selectedMode === "stack"
                 ? "四麻は17枚×2段、三麻は18枚×2段の壁を自分で積みます"
                 : selectedMode === "open"
                   ? "リーチ後の無駄づもごとに、カン以外の手牌を公開します"
                 : `${capacity}人で対局するルームを作成します`}
-          </p>
-        )}
+        </p>
         <button className="preview-button" onClick={() => setShowGamePreview(true)}>
           四人卓の画面を見る
         </button>
@@ -397,7 +382,7 @@ function App() {
             <input type="password" value={roomPassword} onChange={(event) => setRoomPassword(event.target.value)} maxLength={ROOM_PASSWORD_MAX_LENGTH} autoComplete="new-password" />
           </label>
         }
-        <button className="create-button" disabled={!lobby.player || !roomName.trim() || (passwordRequired && !roomPassword.trim()) || (settings.timeLimitEnabled && !validTimeLimit) || !validStartingPoints} onClick={() => lobby.create(roomName, { ...settings, timeLimitSeconds: validTimeLimit ? timeLimitSeconds : M_LEAGUE_DEFAULTS.timeLimitSeconds }, modeForCapacity(selectedMode, capacity), capacity, selectedMode === "raise" ? raiseStake : undefined, roomVisibility === "private" ? { password: roomPassword, spectatorPasswordRequired } : undefined, roomVisibility === "public" ? { password: passwordRequired ? roomPassword : "", playerPasswordRequired, spectatorPasswordRequired } : undefined)}>
+        <button className="create-button" disabled={!lobby.player || !roomName.trim() || (passwordRequired && !roomPassword.trim()) || (settings.timeLimitEnabled && !validTimeLimit) || !validStartingPoints} onClick={() => lobby.create(roomName, { ...settings, timeLimitSeconds: validTimeLimit ? timeLimitSeconds : M_LEAGUE_DEFAULTS.timeLimitSeconds }, modeForCapacity(selectedMode, capacity), capacity, roomVisibility === "private" ? { password: roomPassword, spectatorPasswordRequired } : undefined, roomVisibility === "public" ? { password: passwordRequired ? roomPassword : "", playerPasswordRequired, spectatorPasswordRequired } : undefined)}>
           <span>対局ルームを作成</span>
           <span aria-hidden="true">→</span>
         </button>

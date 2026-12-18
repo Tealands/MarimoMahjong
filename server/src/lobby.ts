@@ -1,5 +1,4 @@
 import { getMode, type ModeId } from "../../web/src/modes";
-import { RAISE_STAKES } from "../../web/src/raise";
 import { ComboGame, type ComboView, type MatchState } from "./combo";
 import { StackGame, type StackView } from "./stack";
 import { BOT_NAMES, chooseBotAction, isBotKind, type BotAction, type BotKind } from "./bot";
@@ -33,7 +32,6 @@ export interface Room {
   settings: TableSettings;
   mode: ModeId;
   capacity: number;
-  raiseStake?: number;
   playing?: boolean;
   notice?: string;
   privateRoom?: { inviteCode: string; spectatorPasswordRequired: boolean };
@@ -151,7 +149,7 @@ export class Lobby {
     this.players.set(id, { id, name: name.trim() });
   }
 
-  create(id: string, roomId: string, name: unknown, settings: unknown, modeId: unknown, capacity: unknown, raiseStake: unknown, privacy?: unknown, publicAccess?: unknown): string | undefined {
+  create(id: string, roomId: string, name: unknown, settings: unknown, modeId: unknown, capacity: unknown, privacy?: unknown, publicAccess?: unknown): string | undefined {
     const player = this.players.get(id);
     if (!player) return "先に名前を登録してください。";
     if (this.findRoom(id)) return "既にルームに参加しています。";
@@ -161,9 +159,6 @@ export class Lobby {
     if (!mode) return "対戦モードが正しくありません。";
     if (typeof capacity !== "number" || !mode.capacities.some((count) => count === capacity)) {
       return "参加人数が正しくありません。";
-    }
-    if (mode.id === "raise" && (typeof raiseStake !== "number" || !RAISE_STAKES.some((stake) => stake === raiseStake))) {
-      return "リーチ供託額が正しくありません。";
     }
     if (privacy !== undefined && publicAccess !== undefined) return "ルームの公開設定が正しくありません。";
     let privateRoom: Room["privateRoom"];
@@ -201,7 +196,6 @@ export class Lobby {
     this.rooms.set(roomId, {
       id: roomId, name: name.trim(), hostId: id, players: [player], spectators: [],
       settings: { ...settings }, mode: mode.id, capacity,
-      ...(mode.id === "raise" && typeof raiseStake === "number" ? { raiseStake } : {}),
       ...(privateRoom ? { privateRoom } : {}),
       ...(publicPolicy ? { publicAccess: publicPolicy } : {}),
     });
@@ -462,7 +456,7 @@ export class Lobby {
       if (!game) throw new Error("Bot game not found");
       switch (action.type) {
         case "call": error = game.respond(player.id, action.seat, action.choice, action.revision, false); break;
-        case "discard": error = game.discard(player.id, action.index, action.revision, false, action.riichi); break;
+        case "discard": error = game.discard(player.id, action.index, action.revision, false, action.riichi, false, action.riichi && room.mode === "raise" ? 1000 : undefined); break;
         case "kan": error = game.kan(player.id, action.kind, action.tile, action.revision, false); break;
         case "kita": error = game.kita(player.id, action.revision, false); break;
         case "tsumo": error = game.tsumo(player.id, action.revision, false); break;
@@ -473,12 +467,12 @@ export class Lobby {
     return true;
   }
 
-  discard(id: string, index: unknown, revision: unknown, riichi: unknown = false, openRiichi: unknown = false): string | undefined {
+  discard(id: string, index: unknown, revision: unknown, riichi: unknown = false, openRiichi: unknown = false, raiseStake?: unknown): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
     if (!room.players.some((player) => player.id === id)) return "観客は対局を操作できません。";
-    return game.discard(id, index, revision, this.isPaused(room), riichi, openRiichi);
+    return game.discard(id, index, revision, this.isPaused(room), riichi, openRiichi, raiseStake);
   }
 
   tsumo(id: string, revision: unknown): string | undefined {
@@ -606,7 +600,7 @@ export class Lobby {
     const normal = room.mode === "combo" ? undefined : {
       kita: room.mode === "stack" || room.mode === "honki" ? false : room.settings.sanmaKitaNuki,
       openTanyao: room.settings.openTanyao,
-      ...(room.mode === "raise" ? { raiseStake: room.raiseStake } : {}),
+      ...(room.mode === "raise" ? { raise: true } : {}),
       ...(room.mode === "open" ? { open: true } : {}),
     };
     return new ComboGame(players, room.settings.redFives, undefined, room.settings.abortiveDraws, normal,
@@ -614,7 +608,7 @@ export class Lobby {
       honki, stacked, match, seatPlayers);
   }
 
-  nextHand(id: string, revision: unknown, raiseStake?: unknown): string | undefined {
+  nextHand(id: string, revision: unknown): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
@@ -626,13 +620,6 @@ export class Lobby {
     if (!view.finished || !nextMatch) return "次の局を開始できません。";
     const currentMatch = this.matches.get(room.id);
     if (!currentMatch) return "対局設定が見つかりません。";
-    if (room.mode === "raise") {
-      const nextRaiseStake = raiseStake === undefined ? room.raiseStake : raiseStake;
-      if (typeof nextRaiseStake !== "number" || !RAISE_STAKES.some((stake) => stake === nextRaiseStake)) {
-        return "次局のリーチ供託額が正しくありません。";
-      }
-      room.raiseStake = nextRaiseStake;
-    }
     let seatPlayers = view.seats.map((seat) => seat.player);
     const dealerContinues = nextMatch.round === currentMatch.round;
     if (!dealerContinues) seatPlayers.push(seatPlayers.shift()!);

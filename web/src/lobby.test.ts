@@ -136,25 +136,24 @@ describe("lobby", () => {
   ])("creates a %s room for %i players and enforces its capacity", (mode, capacity) => {
     const lobby = new Lobby();
     for (let i = 1; i <= capacity + 1; i++) lobby.register(String(i), `Player ${i}`);
-    const stake = mode === "raise" ? 8000 : undefined;
-    expect(lobby.create("1", "room", "Room", M_LEAGUE_DEFAULTS, mode, capacity, stake)).toBeUndefined();
+    expect(lobby.create("1", "room", "Room", M_LEAGUE_DEFAULTS, mode, capacity)).toBeUndefined();
     expect(lobby.snapshot()[0]).toMatchObject({ mode, capacity, settings: M_LEAGUE_DEFAULTS });
-    expect(lobby.snapshot()[0].raiseStake).toBe(stake);
+    expect(lobby.snapshot()[0]).not.toHaveProperty("raiseStake");
     for (let i = 2; i <= capacity; i++) expect(lobby.join(String(i), "room")).toBeUndefined();
     expect(lobby.join(String(capacity + 1), "room")).toBeDefined();
     lobby.leave("2");
     expect(lobby.join(String(capacity + 1), "room")).toBeUndefined();
   });
 
-  it("rejects unknown modes, invalid capacities and invalid raise stakes", () => {
+  it("rejects unknown modes and invalid capacities, and does not require a raise stake at room creation", () => {
     const lobby = new Lobby();
     lobby.register("1", "Player");
     expect(lobby.create("1", "r", "Room", M_LEAGUE_DEFAULTS, "unknown", 4, undefined)).toBeDefined();
     expect(lobby.create("1", "r", "Room", M_LEAGUE_DEFAULTS, "three", 4, undefined)).toBeDefined();
     expect(lobby.create("1", "r", "Room", M_LEAGUE_DEFAULTS, "stack", 2, undefined)).toBeDefined();
-    expect(lobby.create("1", "r", "Room", M_LEAGUE_DEFAULTS, "raise", 3, 3000)).toBeDefined();
-    expect(lobby.create("1", "r", "Room", M_LEAGUE_DEFAULTS, "raise", 3, undefined)).toBeDefined();
-    expect(lobby.snapshot()).toEqual([]);
+    expect(lobby.create("1", "r", "Room", M_LEAGUE_DEFAULTS, "raise", 3)).toBeUndefined();
+    expect(lobby.snapshot()).toHaveLength(1);
+    expect(lobby.snapshot()[0]).not.toHaveProperty("raiseStake");
   });
 
   it.each([3, 4])("starts open mahjong for %i players", (capacity) => {
@@ -173,15 +172,15 @@ describe("waiting screen", () => {
     const player = { id: "1", name: "Player" };
     const room: Room = {
       id: "room", name: "Room", hostId: player.id, players: [player],
-      mode: "raise", capacity: 3, raiseStake: 8000, spectators: [], settings: { ...M_LEAGUE_DEFAULTS },
+      mode: "raise", capacity: 3, spectators: [], settings: { ...M_LEAGUE_DEFAULTS },
     };
     const html = renderToStaticMarkup(createElement(WaitingScreen, {
       room, player, error: "", onBack: () => {}, onStart: () => {}, onAddBot: () => {}, onRemoveBot: () => {},
     }));
     expect(html).toContain("レイズ麻雀");
     expect(html).toContain("北抜き");
-    expect(html).toContain("8,000点");
-    expect(html).toContain("+6翻");
+    expect(html).not.toContain("8,000点");
+    expect(html).not.toContain("+6翻");
     expect(html).toContain('aria-valuemax="3"');
     expect(html.match(/SEAT \d\d/g)).toHaveLength(3);
   });

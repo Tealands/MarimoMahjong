@@ -3,7 +3,6 @@ import type { Player, Room } from "../../server/src/lobby";
 import { BOT_NAMES, type BotKind } from "../../server/src/bot";
 import { CHAT_PERMISSION_LABELS, TABLE_SETTING_DEFS } from "./tableSettings";
 import { getMode } from "./modes";
-import { getRaiseBonusHan } from "./raise";
 import PrivateRoomInfo from "./PrivateRoomInfo";
 import "./waiting.css";
 
@@ -102,9 +101,6 @@ export default function WaitingScreen({ room, player, error, onBack, onStart, on
               </>}
               <div className="waiting-detail"><span>対戦モード</span><strong>{getMode(room.mode)?.title}</strong></div>
               <div className="waiting-detail"><span>参加人数</span><strong>{room.players.length} / {room.capacity} 人</strong></div>
-              {room.mode === "raise" && room.raiseStake !== undefined && (
-                <div className="waiting-detail"><span>リーチ供託</span><strong>{room.raiseStake.toLocaleString()}点（+{getRaiseBonusHan(room.raiseStake)}翻）</strong></div>
-              )}
               {TABLE_SETTING_DEFS.filter((setting) => !setting.sanmaOnly || isSanma).map((setting) => (
                 <div className="waiting-detail" key={setting.id}><span>{setting.label}</span><strong>{room.settings[setting.id] ? "あり" : "なし"}</strong></div>
               ))}

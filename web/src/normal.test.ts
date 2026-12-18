@@ -11,7 +11,7 @@ import { M_LEAGUE_DEFAULTS } from "./tableSettings";
 
 const players: Player[] = ["a", "b", "c", "d"].map((id) => ({ id, name: id.toUpperCase() }));
 
-function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], kita = true, honki = false, deadTiles?: number[], match?: MatchState, raiseStake?: number): ComboGame {
+function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], kita = true, honki = false, deadTiles?: number[], match?: MatchState, raise = false): ComboGame {
   const count = hands.length;
   const tiles = Array.from({ length: 136 }, (_, index) => Math.floor(index / 4))
     .filter((tile) => count === 4 || tile < 1 || tile > 7);
@@ -34,7 +34,7 @@ function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], k
     moves.push(index);
     [tiles[i], tiles[index]] = [tiles[index], tiles[i]];
   }
-  return new ComboGame(players.slice(0, count), false, () => moves.shift()!, true, { kita, ...(raiseStake === undefined ? {} : { raiseStake }) }, undefined,
+  return new ComboGame(players.slice(0, count), false, () => moves.shift()!, true, { kita, ...(raise ? { raise: true } : {}) }, undefined,
     honki ? { round: 0, scores: Array(count).fill(match?.startingPoints ?? 25000), revision: 0, openTanyao: true, ippatsuUradora: true } : undefined,
     undefined, match);
 }
@@ -70,6 +70,86 @@ describe("call priority", () => {
     expect(ronChoice).toBeGreaterThanOrEqual(0);
     expect(game.respond("c", 2, ronChoice, ron.revision, false)).toBeUndefined();
     expect(game.view("a", []).result).toMatchObject({ kind: "ron", winners: [2] });
+  });
+});
+
+describe("furiten", () => {
+  const waiting = [10, 11, 0, 0, 0, 18, 19, 20, 27, 27, 27, 28, 28];
+  const canRon = (game: ComboGame, id: string) =>
+    game.view(id, []).calls?.options.some((option) => option.choices.some((choice) => choice.kind === "ron")) ?? false;
+
+  it("blocks all waits when a different winning tile was discarded and called", () => {
+    const game = gameWithHands([waiting, [12, 12, 9], [], []], 12);
+    let view = game.view("a", []);
+    expect(game.discard("a", 13, view.revision, false)).toBeUndefined();
+    view = game.view("b", []);
+    const pon = view.calls!.options[0].choices.findIndex((choice) => choice.kind === "pon");
+    expect(pon).toBeGreaterThanOrEqual(0);
+    expect(game.respond("b", 1, pon, view.revision, false)).toBeUndefined();
+    passCalls(game);
+    view = game.view("b", []);
+    expect(view.seats[0].discards).toEqual([]);
+    expect(game.discard("b", view.seats[1].hand!.indexOf(9), view.revision, false)).toBeUndefined();
+    expect(canRon(game, "a")).toBe(false);
+  });
+
+  it.each([false, true])("applies a missed ron until the next draw unless riichi is active (%s)", (riichi) => {
+    const game = gameWithHands([[], [], waiting, []], 9, [12, 22, 9, 23]);
+    game["seats"][2].riichi = riichi;
+    expect(game.discard("a", 13, 0, false)).toBeUndefined();
+    expect(canRon(game, "c")).toBe(true);
+    passCalls(game);
+
+    let view = game.view("b", []);
+    expect(game.discard("b", 13, view.revision, false)).toBeUndefined();
+    expect(canRon(game, "c")).toBe(false);
+    passCalls(game);
+
+    view = game.view("c", []);
+    if (!riichi) {
+      expect(view.turn).toBe(2);
+      expect(game.discard("c", 13, view.revision, false)).toBeUndefined();
+      passCalls(game);
+    }
+    view = game.view("d", []);
+    expect(view.turn).toBe(3);
+    expect(game.discard("d", 13, view.revision, false)).toBeUndefined();
+    expect(canRon(game, "c")).toBe(!riichi);
+  });
+
+  it("allows tsumo despite a missed ron", () => {
+    const game = gameWithHands([[], [], waiting, []], 9, [23, 12]);
+    expect(game.discard("a", 13, 0, false)).toBeUndefined();
+    expect(canRon(game, "c")).toBe(true);
+    passCalls(game);
+    const view = game.view("b", []);
+    expect(game.discard("b", 13, view.revision, false)).toBeUndefined();
+    passCalls(game);
+    const winning = game.view("c", []);
+    expect(winning.canTsumo).toBe(true);
+    expect(game.tsumo("c", winning.revision, false)).toBeUndefined();
+  });
+
+  it("counts a winning tile missed without yaku as temporary furiten", () => {
+    const noYakuHand = [11, 12, 9, 10, 11, 21, 22, 23, 24, 25, 26, 29, 29];
+    const game = gameWithHands([[], [], noYakuHand, []], 13, [18]);
+    expect(game.discard("a", 13, 0, false)).toBeUndefined();
+    expect(canRon(game, "c")).toBe(false);
+    expect(game["seats"][2].missedRon).toBe(true);
+  });
+
+  it("keeps a passed ron unavailable after a real riichi declaration", () => {
+    const hand = [10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 30];
+    const game = gameWithHands([hand, [], [], []], 18, [30, 30, 23, 22]);
+    expect(game.discard("a", 13, 0, false, true)).toBeUndefined();
+    passCalls(game);
+    let view = game.view("b", []);
+    expect(game.discard("b", 13, view.revision, false)).toBeUndefined();
+    expect(canRon(game, "a")).toBe(true);
+    passCalls(game);
+    view = game.view("c", []);
+    expect(game.discard("c", 13, view.revision, false)).toBeUndefined();
+    expect(canRon(game, "a")).toBe(false);
   });
 });
 
@@ -368,7 +448,7 @@ describe("match setup", () => {
     const lobby = new Lobby();
     players.slice(0, capacity).forEach((player) => lobby.register(player.id, player.name));
     const settings = { ...M_LEAGUE_DEFAULTS, matchLength: "east" as const, startingPoints: 30000 };
-    expect(lobby.create("a", "match", "Match", settings, mode, capacity, mode === "raise" ? 1000 : undefined)).toBeUndefined();
+    expect(lobby.create("a", "match", "Match", settings, mode, capacity)).toBeUndefined();
     players.slice(1, capacity).forEach((player) => lobby.join(player.id, "match"));
     expect(lobby.start("a")).toBeUndefined();
     const match = viewType === "stack" ? lobby.stackView("a")?.match : lobby.gameView("a")?.match;
@@ -652,16 +732,50 @@ describe("normal mahjong", () => {
     expect(next.seats[0].player.id).toBe("a");
   });
 
-  it("lets the host choose a raise stake for each hand", () => {
+  it("uses the declared raise amount for the riichi deposit and winner bonus", () => {
+    const hand = [10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 30];
+    const game = gameWithHands([hand, [], []], 18, [19, 20, 30, 9], true, false, undefined, matchState(3), true);
+    const view = game.view("a", []);
+    expect(view.riichiDiscards).toContain(13);
+    expect(game.discard("a", 13, view.revision, false, true, false, 4000)).toBeUndefined();
+    passCalls(game);
+    for (const id of ["b", "c"]) {
+      const current = game.view(id, []);
+      expect(game.discard(id, current.seats[current.turn].hand!.length, current.revision, false)).toBeUndefined();
+      passCalls(game);
+    }
+    const winning = game.view("a", []);
+    expect(winning.canTsumo).toBe(true);
+    expect(game.tsumo("a", winning.revision, false)).toBeUndefined();
+    const after = game.view("a", []);
+
+    expect(after.raiseResult).toEqual({ pot: 4000, bonusHan: 4 });
+    expect(after.seats[0].riichi).toBe(true);
+  });
+
+  it("rejects invalid and unaffordable raise amounts at declaration time", () => {
+    const hand = [10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 30];
+    const invalidAmount = gameWithHands([hand, [], []], 18, [], true, false, undefined, matchState(3), true);
+    const invalidView = invalidAmount.view("a", []);
+    expect(invalidAmount.discard("a", 13, invalidView.revision, false, true, false, 3000)).toContain("供託額");
+
+    const poorMatch = matchState(3);
+    poorMatch.scores.a = 3000;
+    const unaffordable = gameWithHands([hand, [], []], 18, [], true, false, undefined, poorMatch, true);
+    const poorView = unaffordable.view("a", []);
+    expect(unaffordable.discard("a", 13, poorView.revision, false, true, false, 4000)).toContain("足りません");
+  });
+
+  it("does not ask for a raise rate when advancing to the next hand", () => {
     const lobby = new Lobby();
     players.slice(0, 3).forEach((player) => lobby.register(player.id, player.name));
     const settings = { ...M_LEAGUE_DEFAULTS, matchLength: "east" as const };
-    expect(lobby.create("a", "raise-match", "Raise", settings, "raise", 3, 1000)).toBeUndefined();
+    expect(lobby.create("a", "raise-match", "Raise", settings, "raise", 3)).toBeUndefined();
     players.slice(1, 3).forEach((player) => lobby.join(player.id, "raise-match"));
     expect(lobby.start("a")).toBeUndefined();
 
     const hand = [9, 10, 11, 12, 13, 14, 18, 19, 20, 24, 25, 26, 27];
-    const game = gameWithHands([hand, [], []], 27, [], true, false, undefined, matchState(3, "east"), 1000);
+    const game = gameWithHands([hand, [], []], 27, [], true, false, undefined, matchState(3, "east"), true);
     lobby["games"].set("raise-match", game);
     expect(game.tsumo("a", 0, false)).toBeUndefined();
     const view = game.view("a", []);
@@ -670,13 +784,9 @@ describe("normal mahjong", () => {
       onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {},
       onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {}, onNextHand: () => {},
     }));
-    expect(html).toContain("次局の供託レート");
-    expect(html).toContain("32,000点（+10翻）");
-    expect(lobby.nextHand("a", view.revision, 3000)).toContain("リーチ供託額");
-    expect(lobby.snapshot()[0].raiseStake).toBe(1000);
-    expect(lobby.nextHand("a", view.revision, 8000)).toBeUndefined();
-    expect(lobby.snapshot()[0].raiseStake).toBe(8000);
-    expect(lobby.gameView("a")?.raiseStake).toBe(8000);
+    expect(html).not.toContain("次局の供託レート");
+    expect(lobby.nextHand("a", view.revision)).toBeUndefined();
+    expect(lobby.gameView("a")?.raise).toEqual({ pot: 0 });
   });
 
 });

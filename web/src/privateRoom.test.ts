@@ -13,7 +13,7 @@ const password = "test-password";
 function setup(spectatorPasswordRequired = true, mode: "combo" | "stack" = "combo") {
   const lobby = new Lobby();
   for (const id of ["host", "guest", "watcher", "outsider"]) lobby.register(id, id);
-  expect(lobby.create("host", "room", "Room", M_LEAGUE_DEFAULTS, mode, mode === "combo" ? 2 : 3, undefined, { password, spectatorPasswordRequired })).toBeUndefined();
+  expect(lobby.create("host", "room", "Room", M_LEAGUE_DEFAULTS, mode, mode === "combo" ? 2 : 3, { password, spectatorPasswordRequired })).toBeUndefined();
   return lobby;
 }
 
@@ -61,11 +61,11 @@ describe("private rooms", () => {
       { password: " ".repeat(4), spectatorPasswordRequired: true },
       { password: "x".repeat(ROOM_PASSWORD_MAX_LENGTH + 1), spectatorPasswordRequired: true },
       { password, spectatorPasswordRequired: "false" }]) {
-      expect(lobby.create("host", "room", "Room", M_LEAGUE_DEFAULTS, "combo", 2, undefined, privacy)).toBeDefined();
+      expect(lobby.create("host", "room", "Room", M_LEAGUE_DEFAULTS, "combo", 2, privacy)).toBeDefined();
     }
     expect(lobby.snapshot()).toEqual([]);
-    expect(lobby.create("host", "room", "Room", M_LEAGUE_DEFAULTS, "combo", 2, undefined, { password, spectatorPasswordRequired: true })).toBeUndefined();
-    expect(lobby.create("other", "other-room", "Room", M_LEAGUE_DEFAULTS, "combo", 2, undefined, { password, spectatorPasswordRequired: true })).toBeUndefined();
+    expect(lobby.create("host", "room", "Room", M_LEAGUE_DEFAULTS, "combo", 2, { password, spectatorPasswordRequired: true })).toBeUndefined();
+    expect(lobby.create("other", "other-room", "Room", M_LEAGUE_DEFAULTS, "combo", 2, { password, spectatorPasswordRequired: true })).toBeUndefined();
     expect(lobby.snapshot()[0].privateRoom!.inviteCode).not.toBe(lobby.snapshot()[1].privateRoom!.inviteCode);
     expect(lobby.snapshotFor("host").map((room) => room.id)).toEqual(["room"]);
   });

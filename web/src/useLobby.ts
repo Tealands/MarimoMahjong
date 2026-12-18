@@ -139,8 +139,8 @@ export function useLobby() {
 
   return {
     player, rooms, game, stack, chat, connecting, connected, error, connect,
-    create: (name: string, settings: TableSettings, mode: ModeId, capacity: number, raiseStake?: number, privateRoom?: PrivateRoomOptions, publicAccess?: PublicRoomOptions) =>
-      send({ type: "create", name, settings, mode, capacity, raiseStake, privateRoom, publicAccess }),
+    create: (name: string, settings: TableSettings, mode: ModeId, capacity: number, privateRoom?: PrivateRoomOptions, publicAccess?: PublicRoomOptions) =>
+      send({ type: "create", name, settings, mode, capacity, privateRoom, publicAccess }),
     join: (roomId: string, role: "player" | "spectator", password?: string) => send({ type: "join", roomId, role, password }),
     joinPrivate: (inviteCode: string, password: string, role: "player" | "spectator") => send({ type: "joinPrivate", inviteCode, password, role }),
     setSpectatorPerspective: (perspective: number | "all") => send({ type: "spectatorPerspective", perspective }),
@@ -152,7 +152,7 @@ export function useLobby() {
     stackSwap: (from: number, to: number, revision: number) => send({ type: "stackSwap", from, to, revision }),
     stackConfirm: (revision: number) => send({ type: "stackConfirm", revision }),
     stackTick: () => send({ type: "stackTick" }),
-    discard: (index: number, revision: number, riichi = false, openRiichi = false) => send({ type: "discard", index, revision, riichi, openRiichi }),
+    discard: (index: number, revision: number, riichi = false, openRiichi = false, raiseStake?: number) => send({ type: "discard", index, revision, riichi, openRiichi, raiseStake }),
     call: (seat: number, choice: number | null, revision: number) => send({ type: "call", seat, choice, revision }),
     kan: (kind: "ankan" | "kakan", tile: number, revision: number) => send({ type: "kan", kind, tile, revision }),
     kita: (revision: number) => send({ type: "kita", revision }),
@@ -161,6 +161,6 @@ export function useLobby() {
     revealOpenTile: (index: number, revision: number) => send({ type: "revealOpenTile", index, revision }),
     end: () => send({ type: "end" }),
     continueHonki: (revision: number) => send({ type: "continueHonki", revision }),
-    nextHand: (revision: number, raiseStake?: number) => send({ type: "nextHand", revision, raiseStake }),
+    nextHand: (revision: number) => send({ type: "nextHand", revision }),
   };
 }

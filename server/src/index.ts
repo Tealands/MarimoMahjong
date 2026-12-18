@@ -116,7 +116,7 @@ export class LobbyServer implements DurableObject {
           break;
         }
         case "create":
-          error = id ? this.lobby.create(id, crypto.randomUUID(), data.name, data.settings, data.mode, data.capacity, data.raiseStake, data.privateRoom, data.publicAccess) : "先に名前を登録してください。";
+          error = id ? this.lobby.create(id, crypto.randomUUID(), data.name, data.settings, data.mode, data.capacity, data.privateRoom, data.publicAccess) : "先に名前を登録してください。";
           break;
         case "join":
           error = id ? this.lobby.join(id, data.roomId, data.role, data.password) : "先に名前を登録してください。";
@@ -154,7 +154,7 @@ export class LobbyServer implements DurableObject {
           error = id ? this.lobby.stackTick(id) : "先に名前を登録してください。";
           break;
         case "discard":
-          error = id ? this.lobby.discard(id, data.index, data.revision, data.riichi, data.openRiichi) : "先に名前を登録してください。";
+          error = id ? this.lobby.discard(id, data.index, data.revision, data.riichi, data.openRiichi, data.raiseStake) : "先に名前を登録してください。";
           break;
         case "tsumo":
           error = id ? this.lobby.tsumo(id, data.revision) : "先に名前を登録してください。";
@@ -181,7 +181,7 @@ export class LobbyServer implements DurableObject {
           error = id ? this.lobby.continueHonki(id, data.revision) : "先に名前を登録してください。";
           break;
         case "nextHand":
-          error = id ? this.lobby.nextHand(id, data.revision, data.raiseStake) : "先に名前を登録してください。";
+          error = id ? this.lobby.nextHand(id, data.revision) : "先に名前を登録してください。";
           break;
         default:
           error = "不明な操作です。";

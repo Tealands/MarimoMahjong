@@ -27,7 +27,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
   error: string;
   isMobile?: boolean;
   onSpectatorPerspective?: (perspective: number | "all") => void;
-  onDiscard: (index: number, revision: number, riichi: boolean, openRiichi?: boolean) => void;
+  onDiscard: (index: number, revision: number, riichi: boolean, openRiichi?: boolean, raiseStake?: number) => void;
   onCall: (seat: number, choice: number | null, revision: number) => void;
   onKan: (kind: "ankan" | "kakan", tile: number, revision: number) => void;
   onKita: (revision: number) => void;
@@ -37,7 +37,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
   onLeave: () => void;
   onEnd: () => void;
   onContinueHonki?: (revision: number) => void;
-  onNextHand?: (revision: number, raiseStake?: number) => void;
+  onNextHand?: (revision: number) => void;
 }) {
   const [playerSelectedSeat, setSelectedSeat] = useState(() =>
     game.seats[game.turn].player.id === player.id
@@ -50,7 +50,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
   const [declaring, setDeclaring] = useState<{ seat: number; revision: number; open: boolean } | null>(null);
   const [now, setNow] = useState(Date.now);
   const [clockOffset, setClockOffset] = useState(() => game.timeLimit ? game.timeLimit.serverNow - Date.now() : 0);
-  const [nextRaiseStake, setNextRaiseStake] = useState(game.raiseStake ?? room.raiseStake ?? RAISE_STAKES[0]);
+  const [raiseStake, setRaiseStake] = useState<number>(RAISE_STAKES[0]);
   const [autoFollowTurn, setAutoFollowTurn] = useState(true);
   const spectator = game.spectatorPerspective !== null;
   const selectedSeat = spectator ? (game.spectatorPerspective === "all" ? 0 : game.spectatorPerspective!) : playerSelectedSeat;
@@ -92,10 +92,6 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
     return () => window.clearInterval(timer);
   }, [game.timeLimit?.deadline, game.timeLimit?.pauseUntil, game.timeLimit?.serverNow]);
 
-  useEffect(() => {
-    setNextRaiseStake(game.raiseStake ?? room.raiseStake ?? RAISE_STAKES[0]);
-  }, [game.raiseStake, room.raiseStake]);
-
   function discard(index: number) {
     setSelectedTile(null);
     if (game.openMahjong?.pending) {
@@ -104,7 +100,19 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
       return;
     }
     setPendingRevision(game.revision);
-    onDiscard(index, game.revision, declaringRiichi, declaringRiichi && declaring.open);
+    const openRiichi = declaringRiichi && declaring.open;
+    if (declaringRiichi && room.mode === "raise") {
+      onDiscard(index, game.revision, true, openRiichi, raiseStake);
+    } else {
+      onDiscard(index, game.revision, declaringRiichi, openRiichi);
+    }
+  }
+
+  function toggleRiichiDeclaration(open: boolean) {
+    const active = declaringRiichi && declaring?.open === open;
+    setDeclaring(active ? null : { seat: selectedSeat, revision: game.revision, open });
+    if (!active) setRaiseStake(RAISE_STAKES[0]);
+    setSelectedTile(null);
   }
 
   function discardAllowed(index: number): boolean {
@@ -132,8 +140,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
     if (!canAct || action.seat !== selectedSeat || action.revision !== game.revision) return;
     if (action.kind === "riichi") {
       if (!canDiscard || !game.riichiDiscards.length) return;
-      setDeclaring({ seat: selectedSeat, revision: game.revision, open: false });
-      setSelectedTile(null);
+      toggleRiichiDeclaration(false);
     } else if (action.kind === "tsumo") {
       if (!canDiscard || !game.canTsumo) return;
       setPendingRevision(game.revision);
@@ -375,10 +382,22 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                 {!game.calls && selectedSeat === game.turn && (
                   <div className="combo-actions" role="group" aria-label="対局操作">
                     {game.riichiDiscards.length > 0 && (
-                      <button type="button" disabled={!canAct} aria-pressed={(declaringRiichi && !declaring.open) || currentAction?.kind === "riichi"} onClick={() => { setSelectedAction(null); setSelectedTile(null); setDeclaring(declaringRiichi && !declaring.open ? null : { seat: selectedSeat, revision: game.revision, open: false }); }}>リーチ [U]</button>
+                      <button type="button" disabled={!canAct} aria-pressed={(declaringRiichi && !declaring.open) || currentAction?.kind === "riichi"} onClick={() => { setSelectedAction(null); toggleRiichiDeclaration(false); }}>リーチ [U]</button>
                     )}
                     {room.settings.openRiichi && game.riichiDiscards.length > 0 && (
-                      <button type="button" disabled={!canAct} aria-pressed={declaringRiichi && declaring.open} onClick={() => { setSelectedAction(null); setSelectedTile(null); setDeclaring(declaringRiichi && declaring.open ? null : { seat: selectedSeat, revision: game.revision, open: true }); }}>オープン立直</button>
+                      <button type="button" disabled={!canAct} aria-pressed={declaringRiichi && declaring.open} onClick={() => { setSelectedAction(null); toggleRiichiDeclaration(true); }}>オープン立直</button>
+                    )}
+                    {declaringRiichi && room.mode === "raise" && (
+                      <label className="combo-raise-select">
+                        今回のリーチ供託額
+                        <select value={raiseStake} onChange={(event) => setRaiseStake(Number(event.currentTarget.value))}>
+                          {RAISE_STAKES.map((stake) => (
+                            <option value={stake} key={stake} disabled={stake > (game.match?.scores[selectedSeat] ?? 0)}>
+                              {stake.toLocaleString()}点（+{getRaiseBonusHan(stake)}翻）
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     )}
                     {game.selfKans.map((option) => (
                       <button type="button" key={`${option.kind}-${option.tile}`} disabled={!canAct} aria-pressed={currentAction?.kind === "kan" && game.selfKans[currentAction.index] === option} onClick={() => { setPendingRevision(game.revision); onKan(option.kind, option.tile, game.revision); }}>
@@ -510,7 +529,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
             <p className="combo-remaining">残り {game.remainingTiles} 牌</p>
             {game.raise && (
               <p className="combo-remaining">
-                リーチ供託 {game.raise.stake.toLocaleString()}点（供託 {game.raise.pot.toLocaleString()}点 / +{game.raise.bonusHan}翻）
+                レイズ供託合計 {game.raise.pot.toLocaleString()}点
               </p>
             )}
             {game.raiseResult && (
@@ -529,23 +548,13 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
             ))}
           </div>
           {game.finished && room.hostId === player.id && <div className="info-block">
-            {game.match?.canContinue && room.mode === "raise" && (
-              <label className="combo-raise-select">
-                次局の供託レート
-                <select value={nextRaiseStake} onChange={(event) => setNextRaiseStake(Number(event.currentTarget.value))}>
-                  {RAISE_STAKES.map((stake) => (
-                    <option value={stake} key={stake}>{stake.toLocaleString()}点（+{getRaiseBonusHan(stake)}翻）</option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {game.match?.canContinue && <button className="create-button" type="button" disabled={paused || !onNextHand} onClick={() => onNextHand?.(game.revision, room.mode === "raise" ? nextRaiseStake : undefined)}>次の局を開始</button>}
+            {game.match?.canContinue && <button className="create-button" type="button" disabled={paused || !onNextHand} onClick={() => onNextHand?.(game.revision)}>次の局を開始</button>}
             {!game.match && game.honki && game.honki.chombo.length > 0 && <button className="create-button" type="button" disabled={paused} onClick={() => onContinueHonki?.(game.revision)}>次の局を開始</button>}
             {game.match?.finished && <p className="combo-status">対局終了。最終持ち点を確認してください。</p>}
             <button className="create-button" type="button" disabled={paused} onClick={onEnd}>待機画面に戻る</button>
           </div>}
           {game.finished && room.hostId !== player.id && <p className="preview-notice">ホストが待機画面に戻るまでお待ちください。</p>}
-          <p className="preview-notice">U: リーチ、I: ポン、O: チー、P: カン、J: ロン、K: ツモ、N: 見送り{room.mode === "three" ? "、L: 北抜き" : ""}。同じキーで候補を切り替え、Enterで決定します。{room.mode === "honki" ? "役満・数え役満のみ和了できます。フリテン判定は未実装です。" : "和了は牌形のみ判定し、役・フリテン・点数は未実装です。"}</p>
+          <p className="preview-notice">U: リーチ、I: ポン、O: チー、P: カン、J: ロン、K: ツモ、N: 見送り{room.mode === "three" ? "、L: 北抜き" : ""}。同じキーで候補を切り替え、Enterで決定します。{room.mode === "honki" ? "役満・数え役満のみ和了できます。" : ""}フリテン時はロンできません。</p>
         </aside>
       </div>
     </main>

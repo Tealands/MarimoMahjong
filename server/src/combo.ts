@@ -2,6 +2,7 @@ import type { Player } from "./lobby";
 import { RED_FIVES, hasWinningYaku, isThirteenOrphans, isWinningHand, scoreWinningHand, tileType, waitingTiles, type WinScore } from "./hand";
 import { scoreHonki, type HonkiScore } from "./honkiScore";
 import type { MatchLength, TableSettings } from "../../web/src/tableSettings";
+import { getRaiseBonusHan, RAISE_STAKES } from "../../web/src/raise";
 export { RED_FIVES, tileType } from "./hand";
 const FIVE_TYPES = [4, 13, 22] as const;
 
@@ -17,6 +18,7 @@ type Seat = {
   hand: number[];
   drawn: number | null;
   discards: number[];
+  discardHistory: number[];
   melds: Meld[];
   forbidden: number[];
   riichi: boolean;
@@ -27,6 +29,8 @@ type Seat = {
   openPending: boolean;
   doubleRiichi: boolean;
   ippatsu: boolean;
+  riichiStake: number | null;
+  missedRon: boolean;
 };
 type CallOption = { kind: CallKind | "ron"; indices: number[]; tiles: number[]; forbidden: number[] };
 type PendingCalls = {
@@ -104,11 +108,8 @@ export interface ComboView {
     raiseBonusHan?: number;
   } | null;
   event: { type: "discard" | "call" | "draw" | "pass" | "ron" | "tsumo"; drawn: boolean } | null;
-  raise: { stake: number; bonusHan: number; pot: number } | null;
+  raise: { pot: number } | null;
   raiseResult: { pot: number; bonusHan: number } | null;
-  raiseStake: number | null;
-  raisePot: number;
-  raiseBonusHan: number;
   openMahjong: { pending: boolean; candidates: number[] } | null;
   scoring: Record<number, WinScore>;
   honki: {
@@ -158,7 +159,7 @@ export class ComboGame {
     redFives: boolean,
     randomIndex = randomBelow,
     private readonly abortiveDraws = false,
-    private readonly normal?: { kita: boolean; openTanyao?: boolean; raiseStake?: number; open?: boolean },
+    private readonly normal?: { kita: boolean; openTanyao?: boolean; raise?: boolean; open?: boolean },
     private readonly options: { openRiichi: boolean; openRiichiYakuman: boolean } = { openRiichi: false, openRiichiYakuman: false },
     honki?: { round: number; scores: number[]; revision: number; openTanyao: boolean; ippatsuUradora: boolean },
     stacked?: { hands: number[][]; liveWall: number[]; deadWall: number[] },
@@ -184,6 +185,7 @@ export class ComboGame {
         hand: [...stacked.hands[seat]].sort(sortTiles),
         drawn: null,
         discards: [],
+        discardHistory: [],
         melds: [],
         forbidden: [],
         riichi: false,
@@ -194,6 +196,8 @@ export class ComboGame {
         openPending: false,
         doubleRiichi: false,
         ippatsu: false,
+        riichiStake: null,
+        missedRon: false,
       }));
       const dealer = this.seats[0];
       if (dealer.hand.length === 14) dealer.drawn = dealer.hand.pop()!;
@@ -218,6 +222,7 @@ export class ComboGame {
         hand: this.wall.splice(-13).sort(sortTiles),
         drawn: null,
         discards: [],
+        discardHistory: [],
         melds: [],
         forbidden: [],
         riichi: false,
@@ -228,12 +233,14 @@ export class ComboGame {
         openPending: false,
         doubleRiichi: false,
         ippatsu: false,
+        riichiStake: null,
+        missedRon: false,
       }));
       this.seats[0].drawn = this.draw();
     }
   }
 
-  discard(playerId: string, index: unknown, revision: unknown, paused: boolean, riichi: unknown = false, openRiichi: unknown = false): string | undefined {
+  discard(playerId: string, index: unknown, revision: unknown, paused: boolean, riichi: unknown = false, openRiichi: unknown = false, raiseStake?: unknown): string | undefined {
     if (paused) return "接続が切れたプレイヤーの復帰を待っています。";
     if (this.finished) return "対局は終了しています。";
     if (revision !== this.revision) return "対局状態が更新されています。";
@@ -245,6 +252,14 @@ export class ComboGame {
       index >= seat.hand.length + (seat.drawn === null ? 0 : 1)) return "選択した牌が正しくありません。";
     if (typeof riichi !== "boolean") return "リーチの指定が正しくありません。";
     if (typeof openRiichi !== "boolean" || (openRiichi && (!riichi || !this.options.openRiichi))) return "オープン立直の指定が正しくありません。";
+    let declaredStake: number | null = null;
+    if (this.normal?.raise && riichi) {
+      if (typeof raiseStake !== "number" || !RAISE_STAKES.some((stake) => stake === raiseStake)) return "リーチ供託額が正しくありません。";
+      if (this.match && (this.match.scores[seat.playerId] ?? this.match.startingPoints) < raiseStake) return "持ち点がリーチ供託額に足りません。";
+      declaredStake = raiseStake;
+    } else if (raiseStake !== undefined) {
+      return "この操作ではリーチ供託額を指定できません。";
+    }
     if (seat.riichi && index !== seat.hand.length) return "リーチ後はツモ牌を捨ててください。";
     if (riichi && !this.riichiOptions().includes(index)) return "その牌ではリーチできません。";
     const discarded = index === seat.hand.length ? seat.drawn! : seat.hand[index];
@@ -260,10 +275,13 @@ export class ComboGame {
     }
     seat.hand.sort(sortTiles);
     seat.forbidden = [];
+    if (!seat.riichi) seat.missedRon = false;
     seat.discards.push(discarded);
+    seat.discardHistory.push(tileType(discarded));
     if (riichi) {
       seat.riichi = true;
       seat.openRiichi = openRiichi;
+      seat.riichiStake = declaredStake;
       seat.riichiDiscard = seat.discards.length - 1;
       seat.doubleRiichi = seat.discards.length === 1 && !this.interrupted;
       seat.ippatsu = true;
@@ -271,9 +289,11 @@ export class ComboGame {
         this.honki.scores[this.turn] -= 1000;
         this.honki.deposits[this.turn] += 1000;
       }
-      if (this.normal?.raiseStake) {
-        this.raisePot += this.normal.raiseStake;
-        this.changeMatchScore(seat.playerId, -this.normal.raiseStake);
+      if (this.normal?.raise) {
+        const stake = seat.riichiStake;
+        if (stake === null) throw new Error("Raise riichi is missing its declared stake");
+        this.raisePot += stake;
+        this.changeMatchScore(seat.playerId, -stake);
       } else if (this.match && !this.honki) {
         this.changeMatchScore(seat.playerId, -1000);
         this.match.riichiPot++;
@@ -285,6 +305,9 @@ export class ComboGame {
     for (let distance = 1; distance < this.seats.length; distance++) {
       const index = (this.turn + distance) % this.seats.length;
       const choices = this.callOptions(index, discarded, distance === 1 && this.seats.length === 4);
+      const other = this.seats[index];
+      if (!choices.some((choice) => choice.kind === "ron") &&
+        isWinningHand([...other.hand, discarded], other.melds.length)) other.missedRon = true;
       if (this.mustAbortAfterDiscard()) {
         const ron = choices.filter((choice) => choice.kind === "ron");
         if (ron.length) options.set(index, ron);
@@ -303,7 +326,11 @@ export class ComboGame {
     const options = this.pending.options.get(seatIndex);
     if (!options || this.seats[seatIndex].playerId !== playerId || this.pending.responses.has(seatIndex)) return "この席は鳴きを選択できません。";
     if (choice !== null && (typeof choice !== "number" || !Number.isInteger(choice) || choice < 0 || choice >= options.length)) return "鳴きの選択が正しくありません。";
-    this.pending.responses.set(seatIndex, typeof choice === "number" ? options[choice] : null);
+    const selected = typeof choice === "number" ? options[choice] : null;
+    if (selected?.kind !== "ron" && options.some((option) => option.kind === "ron")) {
+      this.seats[seatIndex].missedRon = true;
+    }
+    this.pending.responses.set(seatIndex, selected);
     this.revision++;
     this.event = { type: "pass", drawn: false };
     this.removeOverruledCalls();
@@ -340,7 +367,7 @@ export class ComboGame {
       const other = this.seats[index];
       const tiles = [...other.hand, robTile];
       if ((option.kind === "kakan" ? isWinningHand(tiles, other.melds.length) :
-        other.melds.length === 0 && isThirteenOrphans(tiles)) &&
+        other.melds.length === 0 && isThirteenOrphans(tiles)) && !this.isFuriten(index) &&
         (this.honki
           ? this.honkiCanWin(index, "ron", robTile, this.turn, true)
           : this.hasYaku(index, "ron", robTile, this.turn, true))) {
@@ -401,7 +428,7 @@ export class ComboGame {
     this.result = { kind: "tsumo", winners: [this.turn], from: null, tile: seat.drawn };
     if (!this.honki) {
       this.scoreWin(this.turn, "tsumo", seat.drawn);
-      if (this.match && !this.normal?.raiseStake) this.match.riichiPot = 0;
+      if (this.match && !this.normal?.raise) this.match.riichiPot = 0;
     }
     this.captureRaiseResult();
     this.finished = true;
@@ -549,15 +576,8 @@ export class ComboGame {
       abortiveDraw: this.abortiveDraw ? { ...this.abortiveDraw } : null,
       result: this.result ? { ...this.result, winners: [...this.result.winners] } : null,
       event: this.event ? { ...this.event } : null,
-      raise: this.normal?.raiseStake ? {
-        stake: this.normal.raiseStake,
-        bonusHan: this.raiseBonusHan(this.normal.raiseStake),
-        pot: this.raisePot,
-      } : null,
+      raise: this.normal?.raise ? { pot: this.raisePot } : null,
       raiseResult: this.raiseResult ? { ...this.raiseResult } : null,
-      raiseStake: this.normal?.raiseStake ?? null,
-      raisePot: this.raisePot,
-      raiseBonusHan: this.normal?.raiseStake ? this.raiseBonusHan(this.normal.raiseStake) : 0,
       openMahjong: this.normal?.open ? {
         pending: this.seats[this.turn].openPending,
         candidates: this.openCandidates(this.seats[this.turn]),
@@ -632,7 +652,7 @@ export class ComboGame {
     const type = tileType(discarded);
     const matching = hand.flatMap((tile, index) => tileType(tile) === type ? [index] : []);
     const choices: CallOption[] = [];
-    if (isWinningHand([...hand, discarded], this.seats[seatIndex].melds.length) &&
+    if (isWinningHand([...hand, discarded], this.seats[seatIndex].melds.length) && !this.isFuriten(seatIndex) &&
       (this.honki
         ? this.honkiCanWin(seatIndex, "ron", discarded, this.turn)
         : this.hasYaku(seatIndex, "ron", discarded, this.turn))) {
@@ -731,7 +751,7 @@ export class ComboGame {
         winners.forEach((seatIndex, index) => {
           this.scoreWin(seatIndex, "ron", pending.tile, pending.from, Boolean(pending.kan), index === 0);
         });
-        if (this.match && !this.normal?.raiseStake) this.match.riichiPot = 0;
+        if (this.match && !this.normal?.raise) this.match.riichiPot = 0;
       }
       else this.awardHonkiDeposits(winners[0]);
       this.captureRaiseResult();
@@ -775,6 +795,7 @@ export class ComboGame {
   private nextDraw(): void {
     this.turn = (this.turn + 1) % this.seats.length;
     const seat = this.seats[this.turn];
+    if (!seat.riichi) seat.missedRon = false;
     if (!this.honki) for (const other of this.seats) {
       if (other !== seat) other.ippatsu = false;
     }
@@ -894,7 +915,7 @@ export class ComboGame {
 
   private riichiOptions(): number[] {
     const seat = this.seats[this.turn];
-    const riichiCost = this.normal?.raiseStake ?? 1000;
+    const riichiCost = 1000;
     if (seat.riichi || seat.drawn === null || this.wall.length < 4 ||
       (this.honki && this.honki.scores[this.turn] < 1000) ||
       (!this.honki && this.match && (this.match.scores[seat.playerId] ?? this.match.startingPoints) < riichiCost) ||
@@ -909,6 +930,13 @@ export class ComboGame {
     return this.normal && this.seats.length === 3 ? waits.filter((tile) => tile < 1 || tile > 7) : waits;
   }
 
+  private isFuriten(seatIndex: number): boolean {
+    const seat = this.seats[seatIndex];
+    if (seat.missedRon) return true;
+    const waits = this.waits(seat.hand, seat.melds.map((meld) => meld.tiles));
+    return seat.discardHistory.some((tile) => waits.includes(tile));
+  }
+
   private riichiKanAllowed(type: number): boolean {
     const seat = this.seats[this.turn];
     if (seat.drawn === null || tileType(seat.drawn) !== type) return false;
@@ -917,21 +945,6 @@ export class ComboGame {
     if (before.some((tile) => isWinningHand([...seat.hand, tile], melds.length, type))) return false;
     const after = this.waits(seat.hand.filter((tile) => tileType(tile) !== type), [...melds, [type, type, type, type]]);
     return before.length > 0 && before.join(",") === after.join(",");
-  }
-
-  private raiseBonusHan(stake: number): number {
-    const multiplier = stake / 1000;
-    if (!Number.isSafeInteger(stake) || stake < 1000 || stake % 1000 !== 0 ||
-      (multiplier & (multiplier - 1)) !== 0) {
-      throw new RangeError("Invalid raise stake");
-    }
-    let doublings = 0;
-    let value = multiplier;
-    while (value >= 2) {
-      value /= 2;
-      doublings++;
-    }
-    return doublings * 2;
   }
 
   private scoreWin(
@@ -943,7 +956,7 @@ export class ComboGame {
     awardPot = true,
   ): void {
     const honba = this.match?.honba ?? 0;
-    const riichiSticks = awardPot && !this.normal?.raiseStake ? this.match?.riichiPot ?? 0 : 0;
+    const riichiSticks = awardPot && !this.normal?.raise ? this.match?.riichiPot ?? 0 : 0;
     const score = this.winScore(seatIndex, kind, winningTile, from, chankan, honba, riichiSticks);
     if (kind === "ron" && from !== undefined && this.seats[seatIndex].openRiichi &&
       this.options.openRiichiYakuman && !this.seats[from].riichi) {
@@ -1131,8 +1144,9 @@ export class ComboGame {
   }
 
   private captureRaiseResult(): void {
-    if (!this.normal?.raiseStake) return;
-    const bonusHan = this.raiseBonusHan(this.normal.raiseStake);
+    if (!this.normal?.raise) return;
+    const winnerStake = this.result?.winners.length ? this.seats[this.result.winners[0]].riichiStake : null;
+    const bonusHan = winnerStake === null ? 0 : getRaiseBonusHan(winnerStake);
     this.raiseResult = {
       pot: this.raisePot,
       bonusHan,
