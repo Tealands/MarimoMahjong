@@ -63,7 +63,7 @@ export default function StackScreen({ room, player, stack, connected, error, onS
   }
 
   if (stack.phase !== "stacking") {
-    const positions = stack.players.length === 3 ? ["bottom", "right", "left"] : ["bottom", "right", "top", "left"];
+    const positions = ["bottom", "right", "top", "left"];
     return (
       <main className="game-page combo-game-page stack-game-page">
         <header className="game-header">
@@ -102,6 +102,12 @@ export default function StackScreen({ room, player, stack, connected, error, onS
                   </div>
                 );
               })}
+              {stack.players.length === 3 && (
+                <div className={`board-player player-${positions[(3 - ownSeat + positions.length) % positions.length]} sanma-empty-seat`} aria-label="空席">
+                  <span className="player-wind">空</span>
+                  <span className="player-info"><span className="player-name">空席</span></span>
+                </div>
+              )}
               <div className="round-center">
                 <span className="center-label">STACK</span>
                 <strong>{winds[ownSeat]}家</strong>

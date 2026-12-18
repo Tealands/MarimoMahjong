@@ -63,7 +63,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
   const currentAction = selectedAction?.seat === selectedSeat && selectedAction.revision === game.revision ? selectedAction : null;
   const normal = room.mode === "three" || room.mode === "four" || room.mode === "raise" || room.mode === "open" || room.mode === "honki" || room.mode === "stack";
   const modeName = room.mode === "three" ? "三人麻雀" : room.mode === "raise" ? "レイズ麻雀" : room.mode === "open" ? "オープン麻雀" : room.mode === "honki" ? "漢気麻雀" : room.mode === "stack" ? "手積麻雀" : room.mode === "four" ? "四人麻雀" : "コンビ麻雀";
-  const boardPositions = game.seats.length === 3 ? (["bottom", "right", "left"] as const) : positions;
+  const boardPositions = positions;
 
   useEffect(() => {
     if (game.finished || spectator) return;
@@ -270,10 +270,16 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                 </div>
               );
             })}
+            {game.seats.length === 3 && (
+              <div className={`board-player player-${boardPositions[(3 - selectedSeat + boardPositions.length) % boardPositions.length]} sanma-empty-seat`} aria-label="空席">
+                <span className="player-wind">空</span>
+                <span className="player-info"><span className="player-name">空席</span></span>
+              </div>
+            )}
             {game.seats.map((seat, index) => {
               const position = boardPositions[(index - selectedSeat + boardPositions.length) % boardPositions.length];
               return (
-                <div className={`combo-melds combo-melds-${position}`} key={index} aria-label={`${winds[index]}家の副露`}>
+                <div className={`combo-melds combo-melds-${position}`} key={index} aria-label={`${winds[index]}家の副露${seat.kita ? `・抜き北${seat.kita}枚` : ""}`}>
                   {seat.melds.map((meld, meldIndex) => (
                     <div className="combo-meld" key={meldIndex} aria-label={`${callNames[meld.kind]}${meld.from === null ? "" : `（${winds[meld.from]}家から）`}`}>
                       {meld.tiles.map((tile, tileIndex) => (
@@ -285,6 +291,13 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                       ))}
                     </div>
                   ))}
+                  {seat.kita > 0 && (
+                    <div className="combo-meld combo-kita" aria-label={`${winds[index]}家の抜き北`}>
+                      {Array.from({ length: seat.kita }, (_, kitaIndex) => (
+                        <span className="game-tile combo-meld-tile" role="img" aria-label="北（抜き北）" key={kitaIndex}><TileFace tile={tileData(30)} /></span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })}

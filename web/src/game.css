@@ -86,6 +86,7 @@
 .player-bottom { bottom: 13%; left: 50%; transform: translateX(-50%); }
 .player-left { top: 46%; left: 8%; }
 .player-right { top: 46%; right: 8%; }
+.sanma-empty-seat { opacity: .58; }
 .player-wind {
   display: grid;
   place-items: center;

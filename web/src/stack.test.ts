@@ -237,6 +237,11 @@ describe("hand-stacked walls", () => {
     expect(html).toContain("サイコロ");
     expect(html).toContain("1・1");
     expect(html).toContain("配牌が完了しました");
+    expect(html).toContain('class="board-player player-left"');
+    expect(html).toContain('class="board-player player-bottom"');
+    expect(html).toContain('class="board-player player-right"');
+    expect(html).toContain('class="board-player player-top sanma-empty-seat"');
+    expect(html).toContain('aria-label="空席"');
     expect(html).toContain('aria-label="南家から見た麻雀卓"');
     expect(html).toContain('aria-label="南家の手牌"');
     expect(html).toContain('aria-label="東家の手牌"');
@@ -262,10 +267,10 @@ describe("hand-stacked walls", () => {
         room, player: players[seat], stack: game.view(String(seat), []), connected: true, error: "",
         onSwap: () => {}, onConfirm: () => {}, onTick: () => {}, onLeave: () => {}, onEnd: () => {},
       }));
-      expect(html).toContain('class="board-player player-bottom"');
-      expect(html).toContain('class="board-player player-right"');
-      expect(html).toContain('class="board-player player-left"');
-      expect(html.includes('class="board-player player-top"')).toBe(count === 4);
+      for (const position of ["bottom", "right", "top", "left"]) {
+        expect(html).toMatch(new RegExp(`class="board-player player-${position}(?: |")`));
+      }
+      expect(html.includes("sanma-empty-seat")).toBe(count === 3);
       expect(html.match(/class="stack-board-hand stack-board-hand-/g)).toHaveLength(count - 1);
     }
   });

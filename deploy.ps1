@@ -7,6 +7,34 @@ param(
 
 $ErrorActionPreference = 'Continue'
 
+function Invoke-GitCommitAndPush {
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        throw 'git was not found. Install Git first.'
+    }
+
+    Push-Location $PSScriptRoot
+    try {
+        Write-Host 'Adding, committing, and pushing changes...' -ForegroundColor Cyan
+        & git add .
+        if ($LASTEXITCODE -ne 0) {
+            throw 'git add . failed.'
+        }
+
+        & git commit -m "commit name"
+        if ($LASTEXITCODE -ne 0) {
+            throw 'git commit failed.'
+        }
+
+        & git push
+        if ($LASTEXITCODE -ne 0) {
+            throw 'git push failed.'
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+
 if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
     throw 'npm was not found. Install Node.js and npm first.'
 }
@@ -100,6 +128,8 @@ finally {
 }
 
 if ($ServerOnly) {
+    Invoke-GitCommitAndPush
+
     exit 0
 }
 
@@ -178,3 +208,5 @@ finally {
     Remove-Item Env:VITE_LOBBY_WS_URL -ErrorAction SilentlyContinue
     Pop-Location
 }
+
+Invoke-GitCommitAndPush

@@ -337,6 +337,25 @@ describe("honki mahjong", () => {
 });
 
 describe("match setup", () => {
+  it("shows sanma seats as east, south, west, then an empty seat", () => {
+    const game = gameWithHands([[], [], []], 27);
+    const room: Room = {
+      id: "room", name: "Room", hostId: "a", players: players.slice(0, 3), spectators: [],
+      mode: "three", capacity: 3, settings: { ...M_LEAGUE_DEFAULTS },
+    };
+    const html = renderToStaticMarkup(createElement(ComboScreen, {
+      room, player: players[0], game: game.view("a", []), connected: true, error: "",
+      onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {},
+      onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
+    }));
+
+    expect(html).toContain('class="board-player player-bottom combo-player-active"');
+    expect(html).toContain('class="board-player player-right "');
+    expect(html).toContain('class="board-player player-top "');
+    expect(html).toContain('class="board-player player-left sanma-empty-seat"');
+    expect(html).toContain('aria-label="空席"');
+  });
+
   it.each([
     ["three", 3, "game"],
     ["four", 4, "game"],
@@ -433,7 +452,10 @@ describe("normal mahjong", () => {
     }));
     expect(html).toContain("三人麻雀");
     expect(html).toContain("北抜き 2枚");
-    expect(html).not.toContain('player-top');
+    expect(html.match(/aria-label="北（抜き北）"/g)).toHaveLength(2);
+    expect(html).toContain('aria-label="東家の副露・抜き北2枚"');
+    expect(html).toContain('class="board-player player-top "');
+    expect(html).toContain('class="board-player player-left sanma-empty-seat"');
   });
 
   it("respects the north-extraction setting and forbids extraction in four-player games", () => {
