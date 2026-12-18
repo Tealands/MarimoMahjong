@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { Player, Room } from "../../server/src/lobby";
 import { BOT_NAMES, type BotKind } from "../../server/src/bot";
-import { TABLE_SETTING_DEFS } from "./tableSettings";
+import { CHAT_PERMISSION_LABELS, TABLE_SETTING_DEFS } from "./tableSettings";
 import { getMode } from "./modes";
 import { getRaiseBonusHan } from "./raise";
+import PrivateRoomInfo from "./PrivateRoomInfo";
 import "./waiting.css";
 
 export default function WaitingScreen({ room, player, error, onBack, onStart, onAddBot, onRemoveBot }: {
@@ -71,6 +72,11 @@ export default function WaitingScreen({ room, player, error, onBack, onStart, on
                 );
               })}
             </div>
+            <div className="waiting-spectators" aria-label="観客">
+              <h3>観客（{room.spectators.length}人）</h3>
+              <p>{room.spectators.length ? room.spectators.map((spectator) => `${spectator.name}${spectator.id === player.id ? "（あなた）" : ""}`).join("、") : "観客はいません。"}</p>
+              <p>観客は対局中、全員の手牌を閲覧できます。</p>
+            </div>
             {room.hostId === player.id && (
               <div className="waiting-bot-controls">
                 <label htmlFor="bot-kind">CPUの種類</label>
@@ -89,6 +95,11 @@ export default function WaitingScreen({ room, player, error, onBack, onStart, on
             <div className="waiting-info-block">
               <p className="waiting-kicker">ROOM DETAILS</p>
               <h2>ルーム情報</h2>
+              {room.privateRoom && <PrivateRoomInfo privateRoom={room.privateRoom} />}
+              {!room.privateRoom && <>
+                <div className="waiting-detail"><span>プレイヤーのパスワード</span><strong>{room.publicAccess?.playerPasswordRequired ? "必要" : "不要"}</strong></div>
+                <div className="waiting-detail"><span>観客のパスワード</span><strong>{room.publicAccess?.spectatorPasswordRequired ? "必要" : "不要"}</strong></div>
+              </>}
               <div className="waiting-detail"><span>対戦モード</span><strong>{getMode(room.mode)?.title}</strong></div>
               <div className="waiting-detail"><span>参加人数</span><strong>{room.players.length} / {room.capacity} 人</strong></div>
               {room.mode === "raise" && room.raiseStake !== undefined && (
@@ -97,6 +108,9 @@ export default function WaitingScreen({ room, player, error, onBack, onStart, on
               {TABLE_SETTING_DEFS.filter((setting) => !setting.sanmaOnly || isSanma).map((setting) => (
                 <div className="waiting-detail" key={setting.id}><span>{setting.label}</span><strong>{room.settings[setting.id] ? "あり" : "なし"}</strong></div>
               ))}
+              {room.settings.timeLimitEnabled && <div className="waiting-detail"><span>制限時間</span><strong>{room.settings.timeLimitSeconds}秒</strong></div>}
+              <div className="waiting-detail"><span>プレイヤーのチャット</span><strong>{CHAT_PERMISSION_LABELS[room.settings.playerChat]}</strong></div>
+              <div className="waiting-detail"><span>観客のチャット</span><strong>{CHAT_PERMISSION_LABELS[room.settings.spectatorChat]}</strong></div>
             </div>
             <div className="waiting-start">
               <button type="button" data-sound="none" disabled={!playable || room.players.length !== room.capacity || room.hostId !== player.id} onClick={onStart}>{room.mode === "stack" ? "山積みを開始" : "対局を開始"} <span aria-hidden="true">→</span></button>
@@ -104,7 +118,7 @@ export default function WaitingScreen({ room, player, error, onBack, onStart, on
             </div>
           </aside>
         </div>
-        <p className="waiting-notice">ルームは参加者が全員退出すると削除されます。接続が切れた場合も退出扱いになります。</p>
+        <p className="waiting-notice">ルームはプレイヤーが全員退出すると削除されます。待機中に接続が切れた場合は退出扱いになります。</p>
       </div>
     </main>
   );

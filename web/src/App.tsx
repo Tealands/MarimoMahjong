@@ -5,15 +5,21 @@ import ComboScreen from "./ComboScreen";
 import StackScreen from "./StackScreen";
 import TileFace from "./TileFace";
 import { getRaiseBonusHan, RAISE_STAKES } from "./raise";
-import { getMode, modeForCapacity, selectableModes, type ModeId } from "./modes";
+import { modeForCapacity, selectableModes, type ModeId } from "./modes";
 import { debugPlayerNumber, useLobby } from "./useLobby";
 import { playSounds } from "./sounds";
 import { startBgm, type BgmScene } from "./bgm";
 import AudioSettings from "./AudioSettings";
+import ChatPanel from "./ChatPanel";
+import PublicRoomItem from "./PublicRoomItem";
 import { useBrowserDevice } from "./device";
+import { ROOM_PASSWORD_MAX_LENGTH } from "./privateRoom";
 import {
   M_LEAGUE_DEFAULTS,
   TABLE_SETTING_DEFS,
+  CHAT_PERMISSION_LABELS,
+  isChatPermission,
+  type BooleanSettingKey,
   type TableSettings,
 } from "./tableSettings";
 
@@ -29,6 +35,14 @@ function App() {
   const [selectedCapacity, setSelectedCapacity] = useState(4);
   const [raiseStake, setRaiseStake] = useState<number>(RAISE_STAKES[0]);
   const [settings, setSettings] = useState<TableSettings>(M_LEAGUE_DEFAULTS);
+  const [timeLimitInput, setTimeLimitInput] = useState(String(M_LEAGUE_DEFAULTS.timeLimitSeconds));
+  const [roomVisibility, setRoomVisibility] = useState<"public" | "private">("public");
+  const [roomPassword, setRoomPassword] = useState("");
+  const [playerPasswordRequired, setPlayerPasswordRequired] = useState(true);
+  const [spectatorPasswordRequired, setSpectatorPasswordRequired] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
+  const [joinPassword, setJoinPassword] = useState("");
+  const [joinRole, setJoinRole] = useState<"player" | "spectator">("player");
   const [showGamePreview, setShowGamePreview] = useState(false);
   const [savedNames] = useState(() => {
     try {
@@ -70,15 +84,26 @@ function App() {
     };
   }, []);
   const activeMode = selectableModes.find((mode) => mode.id === selectedMode)!;
+  const timeLimitSeconds = Number(timeLimitInput);
+  const validTimeLimit = timeLimitInput.trim() !== "" && Number.isInteger(timeLimitSeconds) && timeLimitSeconds >= 1 && timeLimitSeconds <= 300;
+  const passwordRequired = roomVisibility === "private" || playerPasswordRequired || spectatorPasswordRequired;
   const capacity = activeMode.capacities.length === 1 ? activeMode.capacities[0] : selectedCapacity;
   const isSanma = (selectedMode === "four" || selectedMode === "stack" || selectedMode === "raise") && capacity === 3;
-  const currentRoom = lobby.rooms.find((room) => room.players.some((player) => player.id === lobby.player?.id));
+  const currentRoom = lobby.rooms.find((room) => room.players.some((player) => player.id === lobby.player?.id) || room.spectators.some((spectator) => spectator.id === lobby.player?.id));
   const bgmScene: BgmScene = showGamePreview || (currentRoom && lobby.player && (lobby.game || lobby.stack)) ? "game" :
     currentRoom && lobby.player ? "waiting" : "opening";
 
   useEffect(() => startBgm(bgmScene), [bgmScene]);
 
-  const toggleSetting = (id: keyof TableSettings) =>
+  useEffect(() => {
+    if (currentRoom) {
+      setRoomPassword("");
+      setJoinPassword("");
+      setInviteCode("");
+    }
+  }, [currentRoom?.id]);
+
+  const toggleSetting = (id: BooleanSettingKey) =>
     setSettings((current) => ({ ...current, [id]: !current[id] }));
 
   function saveName(key: string, value: string) {
@@ -95,10 +120,10 @@ function App() {
     return <><GameScreen onBack={() => setShowGamePreview(false)} /><AudioSettings /></>;
   }
   if (currentRoom && lobby.player && lobby.game) {
-    return <><ComboScreen room={currentRoom} player={lobby.player} game={lobby.game} connected={lobby.connected} error={lobby.error} onDiscard={lobby.discard} onCall={lobby.call} onKan={lobby.kan} onKita={lobby.kita} onTsumo={lobby.tsumo} onAbortNineTerminals={lobby.abortNineTerminals} onRevealOpenTile={lobby.revealOpenTile} onLeave={lobby.leave} onEnd={lobby.end} onContinueHonki={lobby.continueHonki} /><AudioSettings /></>;
+    return <><ComboScreen room={currentRoom} player={lobby.player} game={lobby.game} connected={lobby.connected} error={lobby.error} isMobile={device.kind === "mobile"} onSpectatorPerspective={lobby.setSpectatorPerspective} onDiscard={lobby.discard} onCall={lobby.call} onKan={lobby.kan} onKita={lobby.kita} onTsumo={lobby.tsumo} onAbortNineTerminals={lobby.abortNineTerminals} onRevealOpenTile={lobby.revealOpenTile} onLeave={lobby.leave} onEnd={lobby.end} onContinueHonki={lobby.continueHonki} /><ChatPanel key={currentRoom.id} chat={lobby.chat?.roomId === currentRoom.id ? lobby.chat : null} permission={currentRoom.spectators.some((spectator) => spectator.id === lobby.player?.id) ? currentRoom.settings.spectatorChat : currentRoom.settings.playerChat} connected={lobby.connected} onSend={lobby.sendChat} /><AudioSettings /></>;
   }
   if (currentRoom && lobby.player && lobby.stack) {
-    return <><StackScreen room={currentRoom} player={lobby.player} stack={lobby.stack} connected={lobby.connected} error={lobby.error} onSwap={lobby.stackSwap} onConfirm={lobby.stackConfirm} onTick={lobby.stackTick} onLeave={lobby.leave} onEnd={lobby.end} /><AudioSettings /></>;
+    return <><StackScreen room={currentRoom} player={lobby.player} stack={lobby.stack} connected={lobby.connected} error={lobby.error} onSpectatorPerspective={lobby.setSpectatorPerspective} onSwap={lobby.stackSwap} onConfirm={lobby.stackConfirm} onTick={lobby.stackTick} onLeave={lobby.leave} onEnd={lobby.end} /><ChatPanel key={currentRoom.id} chat={lobby.chat?.roomId === currentRoom.id ? lobby.chat : null} permission={currentRoom.spectators.some((spectator) => spectator.id === lobby.player?.id) ? currentRoom.settings.spectatorChat : currentRoom.settings.playerChat} connected={lobby.connected} onSend={lobby.sendChat} /><AudioSettings /></>;
   }
   if (currentRoom && lobby.player) {
     return <><WaitingScreen room={currentRoom} player={lobby.player} error={lobby.error} onBack={lobby.leave} onStart={lobby.start} onAddBot={lobby.addBot} onRemoveBot={lobby.removeBot} /><AudioSettings /></>;
@@ -163,17 +188,34 @@ function App() {
         ) : (
           <>
             <p className="lobby-identity">参加中: <strong>{lobby.player.name}</strong> <span>番号: {lobby.player.id}</span></p>
-            <h3>募集中のルーム</h3>
+            <h3>ルーム一覧</h3>
             {lobby.rooms.length === 0 ? <p className="lobby-empty">募集中のルームはありません。卓設定を選んで作成できます。</p> : (
               <ul className="lobby-rooms">
                 {lobby.rooms.map((room) => (
-                  <li key={room.id}>
-                    <div><strong>{room.name}</strong><span>{getMode(room.mode)?.title} · {room.players.length} / {room.capacity} 人 · ホスト: {room.players.find((player) => player.id === room.hostId)?.name}</span></div>
-                    <button type="button" className="create-button" disabled={room.players.length >= room.capacity} onClick={() => lobby.join(room.id)}>{room.players.length >= room.capacity ? "満員" : "参加する"}</button>
-                  </li>
+                  <PublicRoomItem key={room.id} room={room} onJoin={lobby.join} />
                 ))}
               </ul>
             )}
+            <h3>プライベートルームに参加</h3>
+            <form className="lobby-form" onSubmit={(event) => {
+              event.preventDefault();
+              lobby.joinPrivate(inviteCode, joinPassword, joinRole);
+            }}>
+              <label>参加コード
+                <input value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} maxLength={20} autoComplete="off" required />
+              </label>
+              <label>パスワード
+                <input type="password" value={joinPassword} onChange={(event) => setJoinPassword(event.target.value)} maxLength={ROOM_PASSWORD_MAX_LENGTH} autoComplete="off" required={joinRole === "player"} />
+              </label>
+              <label>参加方法
+                <select value={joinRole} onChange={(event) => setJoinRole(event.target.value === "spectator" ? "spectator" : "player")}>
+                  <option value="player">プレイヤー</option>
+                  <option value="spectator">観客</option>
+                </select>
+              </label>
+              <button className="create-button" type="submit" disabled={!inviteCode.trim() || (joinRole === "player" && !joinPassword.trim())}>参加する</button>
+              <p>観客はルーム設定によってパスワードが不要です。</p>
+            </form>
           </>
         )}
       </section>
@@ -232,6 +274,30 @@ function App() {
             </label>
           ))}
         </div>
+        {settings.timeLimitEnabled && (
+          <label className="time-limit-setting">
+            制限時間（1〜300秒）
+            <input
+              type="number" min="1" max="300" step="1"
+              value={timeLimitInput}
+              onChange={(event) => setTimeLimitInput(event.target.value)}
+            />
+            {!validTimeLimit && <span role="alert">1〜300の整数を入力してください。</span>}
+          </label>
+        )}
+        <div className="chat-settings" aria-label="チャット権限">
+          {(["playerChat", "spectatorChat"] as const).map((key) => (
+            <label key={key}>
+              {key === "playerChat" ? "プレイヤーのチャット" : "観客のチャット"}
+              <select value={settings[key]} onChange={(event) => {
+                const value = event.target.value;
+                if (isChatPermission(value)) setSettings((current) => ({ ...current, [key]: value }));
+              }}>
+                {(["send", "view", "none"] as const).map((permission) => <option key={permission} value={permission}>{CHAT_PERMISSION_LABELS[permission]}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
       </section>
 
       <section className="setup-bar" aria-live="polite">
@@ -278,7 +344,29 @@ function App() {
         <label className="lobby-room-name">ルーム名
           <input value={roomName} onChange={(event) => { setRoomName(event.target.value); saveName(ROOM_NAME_KEY, event.target.value); }} maxLength={30} placeholder="ルーム名を入力" />
         </label>
-        <button className="create-button" disabled={!lobby.player || !roomName.trim()} onClick={() => lobby.create(roomName, settings, modeForCapacity(selectedMode, capacity), capacity, selectedMode === "raise" ? raiseStake : undefined)}>
+        <label className="lobby-room-name">公開範囲
+          <select value={roomVisibility} onChange={(event) => {
+            const visibility = event.target.value === "private" ? "private" : "public";
+            setRoomVisibility(visibility);
+          }}>
+            <option value="public">パブリック</option>
+            <option value="private">プライベート</option>
+          </select>
+        </label>
+        <label className="private-spectator-setting">
+          <input type="checkbox" checked={roomVisibility === "private" || playerPasswordRequired} disabled={roomVisibility === "private"} onChange={(event) => setPlayerPasswordRequired(event.target.checked)} />
+          プレイヤーにパスワードを要求{roomVisibility === "private" ? "（プライベートでは必須）" : ""}
+        </label>
+        <label className="private-spectator-setting">
+          <input type="checkbox" checked={spectatorPasswordRequired} onChange={(event) => setSpectatorPasswordRequired(event.target.checked)} />
+          観客にもパスワードを要求
+        </label>
+        {passwordRequired &&
+          <label className="lobby-room-name">パスワード
+            <input type="password" value={roomPassword} onChange={(event) => setRoomPassword(event.target.value)} maxLength={ROOM_PASSWORD_MAX_LENGTH} autoComplete="new-password" />
+          </label>
+        }
+        <button className="create-button" disabled={!lobby.player || !roomName.trim() || (passwordRequired && !roomPassword.trim()) || (settings.timeLimitEnabled && !validTimeLimit)} onClick={() => lobby.create(roomName, { ...settings, timeLimitSeconds: validTimeLimit ? timeLimitSeconds : M_LEAGUE_DEFAULTS.timeLimitSeconds }, modeForCapacity(selectedMode, capacity), capacity, selectedMode === "raise" ? raiseStake : undefined, roomVisibility === "private" ? { password: roomPassword, spectatorPasswordRequired } : undefined, roomVisibility === "public" ? { password: passwordRequired ? roomPassword : "", playerPasswordRequired, spectatorPasswordRequired } : undefined)}>
           <span>対局ルームを作成</span>
           <span aria-hidden="true">→</span>
         </button>

@@ -78,6 +78,8 @@
 .waiting-host-tag, .waiting-seat-status { margin-top: 15px; color: #8ba18e; font: 8px "DM Mono", monospace; letter-spacing: .1em; }
 .waiting-host-tag { padding: 4px 8px; background: #a4c296; color: #203728; }
 .waiting-seat-note { margin: 18px 0 0; color: #8b9f91; font-size: 10px; }
+.waiting-spectators { margin-top: 20px; color: #c5d9c2; font-size: 12px; overflow-wrap: anywhere; }
+.waiting-spectators h3 { margin: 0; font-size: 13px; }
 .waiting-bot-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; color: #c5d9c2; font-size: 11px; }
 .waiting-bot-controls select, .waiting-bot-controls button, .waiting-bot-remove {
   padding: 8px; border: 1px solid #718a69; background: #23392c; color: #d3e6c6; font-size: 11px;

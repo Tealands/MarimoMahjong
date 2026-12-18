@@ -115,6 +115,9 @@ describe("lobby", () => {
     for (let i = 1; i <= 5; i++) lobby.register(String(i), `Player ${i}`);
     expect(lobby.create("1", "r", " ", M_LEAGUE_DEFAULTS, "four", 4, undefined)).toBeDefined();
     expect(lobby.create("1", "r", "room", {}, "four", 4, undefined)).toBeDefined();
+    for (const seconds of [0, 301, 1.5, NaN]) {
+      expect(lobby.create("1", "r", "room", { ...M_LEAGUE_DEFAULTS, timeLimitEnabled: true, timeLimitSeconds: seconds }, "four", 4, undefined)).toBeDefined();
+    }
     expect(lobby.create("1", "r", "room", M_LEAGUE_DEFAULTS, "four", 4, undefined)).toBeUndefined();
     expect(lobby.create("1", "s", "room", M_LEAGUE_DEFAULTS, "four", 4, undefined)).toBeDefined();
     expect(lobby.join("2", "missing")).toBeDefined();
@@ -170,7 +173,7 @@ describe("waiting screen", () => {
     const player = { id: "1", name: "Player" };
     const room: Room = {
       id: "room", name: "Room", hostId: player.id, players: [player],
-      mode: "raise", capacity: 3, raiseStake: 8000, settings: { ...M_LEAGUE_DEFAULTS },
+      mode: "raise", capacity: 3, raiseStake: 8000, spectators: [], settings: { ...M_LEAGUE_DEFAULTS },
     };
     const html = renderToStaticMarkup(createElement(WaitingScreen, {
       room, player, error: "", onBack: () => {}, onStart: () => {}, onAddBot: () => {}, onRemoveBot: () => {},

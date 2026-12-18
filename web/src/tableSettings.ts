@@ -1,8 +1,20 @@
 export interface TableSettingDef {
-  id: keyof TableSettings;
+  id: BooleanSettingKey;
   label: string;
   description: string;
   sanmaOnly?: boolean;
+}
+
+export type ChatPermission = "send" | "view" | "none";
+export type BooleanSettingKey = Exclude<keyof TableSettings, "timeLimitSeconds" | "playerChat" | "spectatorChat">;
+export const CHAT_MAX_LENGTH = 200;
+export const CHAT_PERMISSION_LABELS: Record<ChatPermission, string> = {
+  send: "発言・閲覧可",
+  view: "閲覧のみ",
+  none: "使用不可",
+};
+export function isChatPermission(value: string): value is ChatPermission {
+  return value === "send" || value === "view" || value === "none";
 }
 
 export interface TableSettings {
@@ -15,6 +27,10 @@ export interface TableSettings {
   sanmaKitaNuki: boolean;
   openRiichi: boolean;
   openRiichiYakuman: boolean;
+  timeLimitEnabled: boolean;
+  timeLimitSeconds: number;
+  playerChat: ChatPermission;
+  spectatorChat: ChatPermission;
 }
 
 // 途中流局は選択できるよう初期設定で有効にする。
@@ -28,6 +44,10 @@ export const M_LEAGUE_DEFAULTS: TableSettings = {
   sanmaKitaNuki: true,
   openRiichi: false,
   openRiichiYakuman: false,
+  timeLimitEnabled: false,
+  timeLimitSeconds: 30,
+  playerChat: "send",
+  spectatorChat: "send",
 };
 
 export const TABLE_SETTING_DEFS: TableSettingDef[] = [
@@ -40,4 +60,5 @@ export const TABLE_SETTING_DEFS: TableSettingDef[] = [
   { id: "sanmaKitaNuki", label: "北抜き", description: "北を抜きドラとして扱う", sanmaOnly: true },
   { id: "openRiichi", label: "オープン立直", description: "手牌を公開して2翻の立直を宣言できる" },
   { id: "openRiichiYakuman", label: "オープン立直への放銃を役満払い", description: "未立直者の放銃を役満払いとする" },
+  { id: "timeLimitEnabled", label: "打牌・鳴きの時間制限", description: "時間切れで自動打牌・見送り" },
 ];

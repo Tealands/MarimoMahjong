@@ -211,7 +211,7 @@ describe("hand-stacked walls", () => {
 
   it("renders two rows with face-up own tiles and cropped backs for opponents", () => {
     const game = new StackGame(players.slice(0, 3), true, () => Date.now(), () => 0);
-    const room: Room = { id: "room", name: "Room", hostId: "0", players: players.slice(0, 3), mode: "stack", capacity: 3, settings: { ...M_LEAGUE_DEFAULTS } };
+    const room: Room = { id: "room", name: "Room", hostId: "0", players: players.slice(0, 3), spectators: [], mode: "stack", capacity: 3, settings: { ...M_LEAGUE_DEFAULTS } };
     const html = renderToStaticMarkup(createElement(StackScreen, {
       room, player: players[0], stack: game.view("0", []), connected: true, error: "",
       onSwap: () => {}, onConfirm: () => {}, onTick: () => {}, onLeave: () => {}, onEnd: () => {},
@@ -228,7 +228,7 @@ describe("hand-stacked walls", () => {
     const game = new StackGame(players.slice(0, 3), false, () => now, () => 0);
     players.slice(0, 3).forEach((player) => game.confirm(player.id, 0, false));
     now = 3 * 4 * 800;
-    const room: Room = { id: "room", name: "Room", hostId: "0", players: players.slice(0, 3), mode: "stack", capacity: 3, settings: { ...M_LEAGUE_DEFAULTS } };
+    const room: Room = { id: "room", name: "Room", hostId: "0", players: players.slice(0, 3), spectators: [], mode: "stack", capacity: 3, settings: { ...M_LEAGUE_DEFAULTS } };
     const view = game.view("1", []);
     const html = renderToStaticMarkup(createElement(StackScreen, {
       room, player: players[1], stack: view, connected: true, error: "",
@@ -256,7 +256,7 @@ describe("hand-stacked walls", () => {
     const game = new StackGame(players.slice(0, count), false, () => now, () => 0);
     players.slice(0, count).forEach((player) => game.confirm(player.id, 0, false));
     now = count * 4 * 800;
-    const room: Room = { id: "room", name: "Room", hostId: "0", players: players.slice(0, count), mode: "stack", capacity: count, settings: { ...M_LEAGUE_DEFAULTS } };
+    const room: Room = { id: "room", name: "Room", hostId: "0", players: players.slice(0, count), spectators: [], mode: "stack", capacity: count, settings: { ...M_LEAGUE_DEFAULTS } };
     for (let seat = 0; seat < count; seat++) {
       const html = renderToStaticMarkup(createElement(StackScreen, {
         room, player: players[seat], stack: game.view(String(seat), []), connected: true, error: "",

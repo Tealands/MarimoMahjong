@@ -42,9 +42,11 @@ export default {
 export class LobbyServer implements DurableObject {
   private readonly lobby = new Lobby();
   private readonly sessions = new Map<WebSocket, string | null>();
+  private readonly chatSnapshots = new Map<WebSocket, string>();
   private readonly tokens = new Map<string, { id: string; name: string }>();
   private readonly botTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly blockedBots = new Set<string>();
+  private gameTimer: ReturnType<typeof setTimeout> | null = null;
 
   fetch(request: Request): Response {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -68,6 +70,13 @@ export class LobbyServer implements DurableObject {
         return;
       }
       const data = message as Record<string, unknown>;
+      let timedOut: boolean;
+      try {
+        timedOut = this.lobby.advanceTimers();
+      } catch (error) {
+        this.reportTimerError(error);
+        return;
+      }
       let id = this.sessions.get(socket);
       let error: string | undefined;
       let code: string | undefined;
@@ -107,10 +116,19 @@ export class LobbyServer implements DurableObject {
           break;
         }
         case "create":
-          error = id ? this.lobby.create(id, crypto.randomUUID(), data.name, data.settings, data.mode, data.capacity, data.raiseStake) : "先に名前を登録してください。";
+          error = id ? this.lobby.create(id, crypto.randomUUID(), data.name, data.settings, data.mode, data.capacity, data.raiseStake, data.privateRoom, data.publicAccess) : "先に名前を登録してください。";
           break;
         case "join":
-          error = id ? this.lobby.join(id, data.roomId) : "先に名前を登録してください。";
+          error = id ? this.lobby.join(id, data.roomId, data.role, data.password) : "先に名前を登録してください。";
+          break;
+        case "joinPrivate":
+          error = id ? this.lobby.joinPrivate(id, data.inviteCode, data.password, data.role) : "先に名前を登録してください。";
+          break;
+        case "spectatorPerspective":
+          error = id ? this.lobby.setSpectatorPerspective(id, data.perspective) : "先に名前を登録してください。";
+          break;
+        case "chat":
+          error = id ? this.lobby.sendChat(id, data.text) : "先に名前を登録してください。";
           break;
         case "addBot":
           error = id ? this.lobby.addBot(id, data.kind) : "先に名前を登録してください。";
@@ -166,18 +184,28 @@ export class LobbyServer implements DurableObject {
           error = "不明な操作です。";
       }
       this.pruneTokens();
-      if (error) socket.send(JSON.stringify({ type: "error", reason: error, code }));
+      if (error) {
+        socket.send(JSON.stringify({ type: "error", reason: error, code }));
+        if (timedOut) this.broadcast();
+      }
       else {
         if (id && ["start", "end", "continueHonki", "discard", "call", "kan", "kita", "tsumo", "revealOpenTile", "stackConfirm"].includes(String(data.type))) {
           const room = this.lobby.snapshot().find((item) => item.players.some((player) => player.id === id));
           if (room) this.blockedBots.delete(room.id);
         }
-        this.broadcast();
+        if (data.type === "chat" && !timedOut) this.broadcastChat();
+        else this.broadcast();
       }
     });
     const cleanup = () => {
       const id = this.sessions.get(socket);
       if (!this.sessions.delete(socket)) return;
+      this.chatSnapshots.delete(socket);
+      try {
+        this.lobby.advanceTimers();
+      } catch (error) {
+        this.reportTimerError(error);
+      }
       if (id) this.lobby.disconnect(id);
       this.pruneTokens();
       this.broadcast();
@@ -188,15 +216,53 @@ export class LobbyServer implements DurableObject {
   }
 
   private broadcast(): void {
-    const data = JSON.stringify({ type: "rooms", rooms: this.lobby.snapshot() });
     for (const [socket, id] of this.sessions) {
       if (id && socket.readyState === WebSocket.OPEN) {
-        socket.send(data);
+        socket.send(JSON.stringify({ type: "rooms", rooms: this.lobby.snapshotFor(id) }));
         socket.send(JSON.stringify({ type: "game", game: this.lobby.gameView(id) }));
         socket.send(JSON.stringify({ type: "stack", stack: this.lobby.stackView(id) }));
+        this.syncChat(socket, id);
       }
     }
     this.scheduleBots();
+    this.scheduleGameTimer();
+  }
+
+  private syncChat(socket: WebSocket, id: string): void {
+    const chat = JSON.stringify({ type: "chat", chat: this.lobby.chatView(id) });
+    if (this.chatSnapshots.get(socket) !== chat) {
+      this.chatSnapshots.set(socket, chat);
+      socket.send(chat);
+    }
+  }
+
+  private broadcastChat(): void {
+    for (const [socket, id] of this.sessions) {
+      if (id && socket.readyState === WebSocket.OPEN) this.syncChat(socket, id);
+    }
+  }
+
+  private scheduleGameTimer(): void {
+    if (this.gameTimer !== null) clearTimeout(this.gameTimer);
+    const next = this.lobby.nextTimerAt();
+    this.gameTimer = next === null ? null : setTimeout(() => {
+      this.gameTimer = null;
+      try {
+        this.lobby.advanceTimers();
+        this.broadcast();
+      } catch (error) {
+        this.reportTimerError(error);
+      }
+    }, Math.max(0, next - Date.now()));
+  }
+
+  private reportTimerError(error: unknown): void {
+    console.error("時間切れの処理に失敗しました。", error);
+    for (const [socket, id] of this.sessions) {
+      if (id && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "error", reason: "時間切れの処理に失敗しました。対局を終了してやり直してください。" }));
+      }
+    }
   }
 
   private scheduleBots(): void {
@@ -209,13 +275,17 @@ export class LobbyServer implements DurableObject {
       this.botTimers.set(roomId, setTimeout(() => {
         this.botTimers.delete(roomId);
         try {
+          if (this.lobby.advanceTimers()) {
+            this.broadcast();
+            return;
+          }
           if (this.lobby.stepBot(roomId)) this.broadcast();
         } catch (error) {
           this.blockedBots.add(roomId);
           console.error("CPUの操作に失敗しました。", error);
           const room = this.lobby.snapshot().find((item) => item.id === roomId);
           for (const [socket, id] of this.sessions) {
-            if (id && room?.players.some((player) => player.id === id) && socket.readyState === WebSocket.OPEN) {
+            if (id && (room?.players.some((player) => player.id === id) || room?.spectators.some((spectator) => spectator.id === id)) && socket.readyState === WebSocket.OPEN) {
               socket.send(JSON.stringify({ type: "error", reason: "CPUの操作に失敗しました。対局を終了してやり直してください。" }));
             }
           }

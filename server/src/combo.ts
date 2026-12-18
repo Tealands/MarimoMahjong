@@ -44,6 +44,7 @@ function compareCalls(a: [number, CallOption], b: [number, CallOption], from: nu
 }
 
 export interface ComboView {
+  spectatorPerspective: number | "all" | null;
   seats: {
     player: Player;
     hand: number[] | null;
@@ -65,6 +66,8 @@ export interface ComboView {
   doraIndicators: number[];
   finished: boolean;
   disconnected: string[];
+  pausedForDisconnect: boolean;
+  timeLimit: { deadline: number; pauseUntil: number | null; serverNow: number } | null;
   calls: { from: number; tile: number; source: "discard" | "kan"; options: { seat: number; choices: CallOption[] }[] } | null;
   selfKans: SelfKan[];
   riichiDiscards: number[];
@@ -426,12 +429,46 @@ export class ComboGame {
     this.event = { type: "draw", drawn: true };
   }
 
-  view(playerId: string, disconnected: string[]): ComboView {
+  timeDecision(): object | string | null {
+    if (this.finished) return null;
+    return this.pending ?? `turn:${this.revision}`;
+  }
+
+  expireTimeDecision(): void {
+    const pending = this.pending;
+    if (pending) {
+      while (this.pending === pending) {
+        const seat = [...pending.options.keys()].find((index) => !pending.responses.has(index));
+        if (seat === undefined) throw new Error("時間切れの鳴き選択が見つかりません。");
+        const error = this.respond(this.seats[seat].playerId, seat, null, this.revision, false);
+        if (error) throw new Error(`時間切れの見送りに失敗しました: ${error}`);
+      }
+      return;
+    }
+
+    const seat = this.seats[this.turn];
+    if (seat.openPending) {
+      const candidate = this.openCandidates(seat)[0];
+      if (candidate === undefined) throw new Error("時間切れに公開できる牌がありません。");
+      const error = this.revealOpenTile(seat.playerId, candidate, this.revision, false);
+      if (error) throw new Error(`時間切れの牌公開に失敗しました: ${error}`);
+    }
+    const drawnIndex = seat.hand.length;
+    const index = seat.drawn !== null && !seat.forbidden.includes(tileType(seat.drawn))
+      ? drawnIndex
+      : seat.hand.findIndex((tile) => !seat.forbidden.includes(tileType(tile)));
+    if (index < 0 || (seat.riichi && index !== drawnIndex)) throw new Error("時間切れに打牌できる牌がありません。");
+    const error = this.discard(seat.playerId, index, this.revision, false);
+    if (error) throw new Error(`時間切れの打牌に失敗しました: ${error}`);
+  }
+
+  view(playerId: string, disconnected: string[], revealAll = false): ComboView {
     const pending = this.pending;
     return {
+      spectatorPerspective: null,
       seats: this.seats.map((seat, index) => {
         const own = seat.playerId === playerId;
-        const revealed = own || Boolean(this.result?.winners.includes(index)) || this.abortiveDraw?.seat === index || Boolean(this.honki?.chombo.includes(index));
+        const revealed = revealAll || own || Boolean(this.result?.winners.includes(index)) || this.abortiveDraw?.seat === index || Boolean(this.honki?.chombo.includes(index));
         return {
           player: this.normal ? this.players[index] : this.players[index < 2 ? 0 : 1],
           hand: revealed ? [...seat.hand] : null,
@@ -458,6 +495,8 @@ export class ComboGame {
       doraIndicators: Array.from({ length: 1 + this.kanCount() }, (_, index) => this.deadWall[4 + index * 2]),
       finished: this.finished,
       disconnected: [...disconnected],
+      pausedForDisconnect: disconnected.length > 0,
+      timeLimit: null,
       calls: pending ? {
         from: pending.from, tile: pending.tile, source: pending.kan ? "kan" : "discard",
         options: [...pending.options].flatMap(([seat, choices]) =>

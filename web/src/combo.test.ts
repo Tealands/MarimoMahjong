@@ -23,6 +23,122 @@ function passCalls(game: ComboGame) {
   }
 }
 
+describe("decision time limits", () => {
+    function timedLobby(now: () => number, enabled = true) {
+      const lobby = new Lobby(now);
+      lobby.register("a", "Alice");
+      lobby.register("b", "Bob");
+      expect(lobby.create("a", "room", "Room", { ...M_LEAGUE_DEFAULTS, timeLimitEnabled: enabled, timeLimitSeconds: 30 }, "combo", 2, undefined)).toBeUndefined();
+      expect(lobby.join("b", "room")).toBeUndefined();
+      expect(lobby.start("a")).toBeUndefined();
+      return lobby;
+    }
+
+    it("automatically discards the drawn tile at the deadline, but not when disabled", () => {
+      let now = 100_000;
+      const lobby = timedLobby(() => now);
+      const initial = lobby.gameView("a")!;
+      const drawn = initial.seats[0].drawn;
+      expect(initial.timeLimit?.deadline).toBe(130_000);
+      now = 129_999;
+      expect(lobby.advanceTimers()).toBe(false);
+      expect(lobby.gameView("a")!.seats[0].discards).toEqual([]);
+      now++;
+      expect(lobby.advanceTimers()).toBe(true);
+      expect(lobby.gameView("a")!.seats[0].discards).toEqual([drawn]);
+
+      const unlimited = timedLobby(() => now, false);
+      expect(unlimited.gameView("a")!.timeLimit).toBeNull();
+      now += 1_000_000;
+      expect(unlimited.advanceTimers()).toBe(false);
+      expect(unlimited.gameView("a")!.seats[0].discards).toEqual([]);
+    });
+
+    it("does not restart the shared call deadline when another seat responds", () => {
+      let now = 100_000;
+      const lobby = timedLobby(() => now);
+      const game = riggedGame([[RED_FIVES[0]], [4, 4], [4, 0, 1, 2, 9, 10, 11, 18, 19, 20, 27, 27, 27], []], 7);
+      lobby["games"].set("room", game);
+      const initial = lobby.gameView("a")!;
+      const index = initial.seats[0].hand!.indexOf(RED_FIVES[0]);
+      expect(lobby.discard("a", index, initial.revision)).toBeUndefined();
+      const callA = lobby.gameView("a")!;
+      const callB = lobby.gameView("b")!;
+      expect(callA.calls?.options.length).toBeGreaterThan(0);
+      expect(callB.calls?.options.length).toBeGreaterThan(0);
+      const deadline = callA.timeLimit!.deadline;
+      now += 10_000;
+      expect(lobby.respond("a", callA.calls!.options[0].seat, null, callA.revision)).toBeUndefined();
+      expect(lobby.gameView("b")!.timeLimit!.deadline).toBe(deadline);
+      now = deadline;
+      expect(lobby.advanceTimers()).toBe(true);
+      expect(lobby.gameView("b")!.calls).toBeNull();
+    });
+
+    it("pauses for at most ten seconds after disconnection and resumes with the remaining time", () => {
+      let now = 100_000;
+      const lobby = timedLobby(() => now);
+      expect(lobby.gameView("a")!.timeLimit!.deadline).toBe(130_000);
+      now += 5_000;
+      lobby.disconnect("b");
+      expect(lobby.gameView("a")!.pausedForDisconnect).toBe(true);
+      expect(lobby.nextTimerAt()).toBe(115_000);
+      expect(lobby.gameView("a")!.timeLimit!.deadline).toBe(140_000);
+      now = 115_000;
+      expect(lobby.gameView("a")!.pausedForDisconnect).toBe(false);
+      expect(lobby.advanceTimers()).toBe(false);
+      now = 140_000;
+      expect(lobby.advanceTimers()).toBe(true);
+      expect(lobby.gameView("a")!.seats[0].discards).toHaveLength(1);
+    });
+
+    it("only pauses for the actual disconnected duration when a player reconnects early", () => {
+      let now = 100_000;
+      const lobby = timedLobby(() => now);
+      lobby.gameView("a");
+      now += 5_000;
+      lobby.disconnect("b");
+      now += 3_000;
+      expect(lobby.restore("b")).toBe(true);
+      const view = lobby.gameView("a")!;
+      expect(view.pausedForDisconnect).toBe(false);
+      expect(view.timeLimit!.deadline).toBe(133_000);
+      now = 132_999;
+      expect(lobby.advanceTimers()).toBe(false);
+      now++;
+      expect(lobby.advanceTimers()).toBe(true);
+    });
+
+    it("automatically picks a legal discard after a chi without a drawn tile", () => {
+      const game = riggedGame([[4], [3, 5, 6, 4], [], []], 1);
+      expect(game.discard("a", game.view("a", []).seats[0].hand!.indexOf(4), 0, false)).toBeUndefined();
+      chooseCall(game, "a", 1, "chi");
+      passCalls(game);
+      const before = game.view("a", []);
+      const hand = before.seats[1].hand!;
+      const expected = hand.find((tile) => !before.seats[1].forbidden.includes(tileType(tile)));
+      expect(expected).toBeDefined();
+      game.expireTimeDecision();
+      expect(game.view("a", []).seats[1].discards).toEqual([expected]);
+    });
+
+    it("adjusts the pause if the most recently disconnected player reconnects", () => {
+      let now = 100_000;
+      const lobby = timedLobby(() => now);
+      lobby.gameView("a");
+      lobby.disconnect("a");
+      now += 4_000;
+      lobby.disconnect("b");
+      expect(lobby.gameView("b")!.timeLimit!.deadline).toBe(144_000);
+      now += 2_000;
+      lobby.restore("b");
+      expect(lobby.gameView("b")!.timeLimit!.deadline).toBe(140_000);
+      now = 110_000;
+      expect(lobby.gameView("b")!.pausedForDisconnect).toBe(false);
+    });
+
+});
+
 function riggedShuffle(hands: number[][], drawn: number, nextDraws: number[] = [], deadTiles?: number[]): number[] {
   const pool = Array.from({ length: 136 }, (_, index) => {
     const type = Math.floor(index / 4);
@@ -79,7 +195,7 @@ describe("abortive draws", () => {
     const game = riggedGame([orphans, [], [], []], 1, [], undefined, true);
     expect(game.view("a", []).canAbortNineTerminals).toBe(true);
     expect(game.view("b", []).canAbortNineTerminals).toBe(false);
-    const room: Room = { id: "room", name: "Room", hostId: "a", players, mode: "combo", capacity: 2, settings: { ...M_LEAGUE_DEFAULTS } };
+    const room: Room = { id: "room", name: "Room", hostId: "a", players, spectators: [], mode: "combo", capacity: 2, settings: { ...M_LEAGUE_DEFAULTS } };
     const props = {
       room, connected: true, error: "",
       onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {}, onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
@@ -263,7 +379,7 @@ describe("winning hands and riichi", () => {
 
   it("offers a separate open-riichi action only when the room setting is enabled", () => {
     const game = riggedGame([ready, [], [], []], 7);
-    const room: Room = { id: "room", name: "Room", hostId: "a", players, mode: "combo", capacity: 2,
+    const room: Room = { id: "room", name: "Room", hostId: "a", players, spectators: [], mode: "combo", capacity: 2,
       settings: { ...M_LEAGUE_DEFAULTS } };
     const props = {
       room, player: players[0], game: game.view("a", []), connected: true, error: "",
@@ -287,7 +403,7 @@ describe("winning hands and riichi", () => {
     expect(opponent.seats[0].openRiichi).toBe(true);
     expect(opponent.seats[0].hand).toBeNull();
     expect(opponent.seats[0].revealed).toEqual(ready);
-    const room: Room = { id: "room", name: "Room", hostId: "a", players, mode: "combo", capacity: 2,
+    const room: Room = { id: "room", name: "Room", hostId: "a", players, spectators: [], mode: "combo", capacity: 2,
       settings: { ...M_LEAGUE_DEFAULTS, openRiichi: true } };
     const html = renderToStaticMarkup(createElement(ComboScreen, {
       room, player: players[1], game: opponent, connected: true, error: "",
@@ -995,7 +1111,7 @@ describe("combo room", () => {
     it("shows both owned hands while keeping opposing hands hidden", () => {
       const game = new ComboGame(players, false, () => 0);
       const room: Room = {
-        id: "room", name: "Room", hostId: "a", players,
+        id: "room", name: "Room", hostId: "a", players, spectators: [],
         mode: "combo", capacity: 2, settings: { ...M_LEAGUE_DEFAULTS },
       };
       const screen = (id: "a" | "b") => renderToStaticMarkup(createElement(ComboScreen, {
@@ -1045,7 +1161,7 @@ describe("combo room", () => {
       view.seats[1].hand = [RED_FIVES[2], ...partnerHand.slice(1)];
       view.seats[2].discards = [...RED_FIVES];
       const room: Room = {
-        id: "room", name: "Room", hostId: "a", players,
+        id: "room", name: "Room", hostId: "a", players, spectators: [],
         mode: "combo", capacity: 2, settings: { ...M_LEAGUE_DEFAULTS },
       };
       const html = renderToStaticMarkup(createElement(ComboScreen, {

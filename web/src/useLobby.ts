@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import type { Player, Room } from "../../server/src/lobby";
+import type { ChatView, Player, Room } from "../../server/src/lobby";
 import type { TableSettings } from "./tableSettings";
 import type { ModeId } from "./modes";
 import type { ComboView } from "../../server/src/combo";
 import type { StackView } from "../../server/src/stack";
 import { gameSounds, playSounds } from "./sounds";
 import type { BotKind } from "../../server/src/bot";
+import type { PrivateRoomOptions, PublicRoomOptions } from "./privateRoom";
 
 type ServerMessage =
   | { type: "registered"; player: Player; token: string }
   | { type: "rooms"; rooms: Room[] }
   | { type: "game"; game: ComboView | null }
   | { type: "stack"; stack: StackView | null }
+  | { type: "chat"; chat: ChatView | null }
   | { type: "error"; reason: string; code?: string };
 
 const RESUME_KEY = "shigers-combo-resume";
@@ -35,6 +37,7 @@ export function useLobby() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [game, setGame] = useState<ComboView | null>(null);
   const [stack, setStack] = useState<StackView | null>(null);
+  const [chat, setChat] = useState<ChatView | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
@@ -79,6 +82,8 @@ export function useLobby() {
         setStack(message.stack);
         if (message.stack && tokenRef.current) sessionStorage.setItem(resumeKey, tokenRef.current);
         else if (!gameRef.current) sessionStorage.removeItem(resumeKey);
+      } else if (message.type === "chat") {
+        setChat(message.chat);
       } else if (message.type === "error") {
         setError(message.reason);
         if (message.code === "session-expired") {
@@ -105,6 +110,7 @@ export function useLobby() {
       stackRef.current = null;
       setGame(null);
       setStack(null);
+      setChat(null);
       setError((current) => current || "サーバーとの接続が切れました。もう一度参加してください。");
     };
   }
@@ -124,17 +130,21 @@ export function useLobby() {
     const socket = socketRef.current;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       setError("サーバーに接続されていません。");
-      return;
+      return false;
     }
     setError("");
     socket.send(JSON.stringify(message));
+    return true;
   }
 
   return {
-    player, rooms, game, stack, connecting, connected, error, connect,
-    create: (name: string, settings: TableSettings, mode: ModeId, capacity: number, raiseStake?: number) =>
-      send({ type: "create", name, settings, mode, capacity, raiseStake }),
-    join: (roomId: string) => send({ type: "join", roomId }),
+    player, rooms, game, stack, chat, connecting, connected, error, connect,
+    create: (name: string, settings: TableSettings, mode: ModeId, capacity: number, raiseStake?: number, privateRoom?: PrivateRoomOptions, publicAccess?: PublicRoomOptions) =>
+      send({ type: "create", name, settings, mode, capacity, raiseStake, privateRoom, publicAccess }),
+    join: (roomId: string, role: "player" | "spectator", password?: string) => send({ type: "join", roomId, role, password }),
+    joinPrivate: (inviteCode: string, password: string, role: "player" | "spectator") => send({ type: "joinPrivate", inviteCode, password, role }),
+    setSpectatorPerspective: (perspective: number | "all") => send({ type: "spectatorPerspective", perspective }),
+    sendChat: (text: string) => send({ type: "chat", text }),
     addBot: (kind: BotKind) => send({ type: "addBot", kind }),
     removeBot: (botId: string) => send({ type: "removeBot", botId }),
     leave: () => send({ type: "leave" }),

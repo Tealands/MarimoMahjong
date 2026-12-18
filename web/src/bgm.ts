@@ -1,4 +1,5 @@
 import { registerBgm } from "./audioPreferences";
+import { createAudioOutput } from "./audioOutput";
 
 export type BgmScene = "opening" | "waiting" | "game";
 
@@ -19,7 +20,8 @@ if (!opening || !waiting || gameTracks.length === 0) {
 
 export function startBgm(scene: BgmScene): () => void {
   const audio = new Audio();
-  const unregisterBgm = registerBgm(audio);
+  const output = createAudioOutput(audio);
+  const unregisterBgm = registerBgm(output);
   audio.loop = scene !== "game";
   let stopped = false;
   let playAttempt = 0;
@@ -39,6 +41,7 @@ export function startBgm(scene: BgmScene): () => void {
   }
 
   function resume() {
+    output.resume();
     if (!stopped && audio.paused) play();
   }
 
@@ -56,5 +59,6 @@ export function startBgm(scene: BgmScene): () => void {
     audio.removeAttribute("src");
     audio.load();
     unregisterBgm();
+    output.disconnect();
   };
 }

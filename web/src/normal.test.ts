@@ -74,7 +74,7 @@ describe("revealed hands", () => {
       seat.handCount = 1;
       seat.hasDrawn = true;
     }
-    const room: Room = { id: "room", name: "Room", hostId: "a", players, mode: "four", capacity: 4,
+    const room: Room = { id: "room", name: "Room", hostId: "a", players, spectators: [], mode: "four", capacity: 4,
       settings: { ...M_LEAGUE_DEFAULTS, openRiichi: true } };
     const html = renderToStaticMarkup(createElement(ComboScreen, {
       room, player: players[0], game: view, connected: true, error: "",
@@ -394,7 +394,7 @@ describe("normal mahjong", () => {
     expect(view.seats[0].drawn).toBe(10);
     expect(view.seats[0].kita).toBe(2);
     expect(view.remainingTiles).toBe(52);
-    const room: Room = { id: "r", name: "Room", hostId: "a", players: players.slice(0, 3), mode: "three", capacity: 3, settings: { ...M_LEAGUE_DEFAULTS } };
+    const room: Room = { id: "r", name: "Room", hostId: "a", players: players.slice(0, 3), spectators: [], mode: "three", capacity: 3, settings: { ...M_LEAGUE_DEFAULTS } };
     const html = renderToStaticMarkup(createElement(ComboScreen, {
       room, player: players[0], game: view, connected: true, error: "",
       onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {},

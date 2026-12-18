@@ -2,6 +2,7 @@ import { RED_FIVES, tileType } from "./hand";
 import type { Player } from "./lobby";
 
 export interface StackView {
+  spectatorPerspective: number | "all" | null;
   phase: "stacking" | "dealing" | "dealt";
   deadline: number;
   columns: number;
@@ -140,25 +141,26 @@ export class StackGame {
     if (this.ready.every(Boolean)) this.startDealing(this.now());
   }
 
-  view(playerId: string, disconnected: string[]): StackView {
+  view(playerId: string, disconnected: string[], revealAll = false): StackView {
     this.advance();
     const seat = this.players.findIndex((player) => player.id === playerId);
     if (seat < 0) throw new Error("Player is not in this stack game");
     return {
+      spectatorPerspective: null,
       phase: this.phase,
       deadline: this.deadline,
       columns: this.walls[seat].length / 2,
       players: this.players.map((player, index) => ({ player, ready: this.ready[index] || this.phase !== "stacking" })),
-      tiles: this.phase === "stacking" ? [...this.walls[seat]] : [],
+      tiles: this.phase === "stacking" && !revealAll ? [...this.walls[seat]] : [],
       dice: this.dice ? [...this.dice] : null,
       opening: this.opening ? { ...this.opening } : null,
       walls: this.present.map((wall) => [...wall]),
-      ownWall: [...this.walls[seat]],
+      ownWall: revealAll ? [] : [...this.walls[seat]],
       hand: [...this.hands[seat]].sort((a, b) => tileType(a) - tileType(b) || a - b),
       handCounts: this.hands.map((hand) => hand.length),
       knownHands: this.hands.map((hand, owner) => {
         if (owner === seat) return null;
-        const tiles = hand.filter((_, index) => this.handSources[owner][index] === seat)
+        const tiles = hand.filter((_, index) => revealAll || this.handSources[owner][index] === seat)
           .sort((a, b) => tileType(a) - tileType(b) || a - b);
         return { tiles, hiddenCount: hand.length - tiles.length };
       }),

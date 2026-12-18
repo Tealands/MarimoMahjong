@@ -160,7 +160,10 @@
 .discard-right { top: 50%; right: 27%; transform: translateY(-50%) rotate(-90deg); }
 .own-hand { position: absolute; bottom: 3.5%; left: 50%; transform: translateX(-50%); display: flex; gap: .25cqw; }
 .hand-tile { width: 4.4cqw; height: 6.2cqw; cursor: pointer; transition: transform 120ms ease, box-shadow 120ms ease; }
-.hand-tile:hover, .hand-tile.tile-selected { transform: translateY(-1.3cqw); box-shadow: 0 .35cqw 0 #b5b4a1, 0 0 0 2px #c7e2a8; }
+.hand-tile.tile-selected { transform: translateY(-1.3cqw); box-shadow: 0 .35cqw 0 #b5b4a1, 0 0 0 2px #c7e2a8; }
+@media (hover: hover) {
+  .hand-tile:hover { transform: translateY(-1.3cqw); box-shadow: 0 .35cqw 0 #b5b4a1, 0 0 0 2px #c7e2a8; }
+}
 .drawn-tile { margin-left: 1cqw; }
 .combo-open-revealed { box-shadow: 0 .35cqw 0 #b5b4a1, 0 0 0 2px #d7b66d; }
 .board-caption { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; color: #879b8e; font-size: 10px; }

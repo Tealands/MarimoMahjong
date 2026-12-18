@@ -185,6 +185,8 @@ h2 { margin: 0; font: 500 23px "Noto Serif JP", serif; letter-spacing: 0.06em; }
   font: 9px "DM Mono", monospace;
   letter-spacing: 0.1em;
 }
+.time-limit-setting { display: flex; align-items: center; gap: 10px; margin-top: 14px; color: #aeb9b0; font-size: 12px; }
+.time-limit-setting input { width: 75px; padding: 8px; border: 1px solid #52675a; background: #172321; color: #edf1e9; }
 .mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .mode-card {
   position: relative;
@@ -238,6 +240,11 @@ h2 { margin: 0; font: 500 23px "Noto Serif JP", serif; letter-spacing: 0.06em; }
 .lobby-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .lobby-form label, .lobby-room-name { display: flex; flex-direction: column; gap: 6px; color: #aeb9b0; font-size: 11px; }
 .lobby-form input, .lobby-room-name input { width: 220px; padding: 10px; border: 1px solid #52675a; background: #172321; color: #edf1e9; }
+.lobby-form select, .lobby-room-name select { padding: 10px; border: 1px solid #52675a; background: #172321; color: #edf1e9; }
+.private-spectator-setting { display: flex; align-items: center; gap: 7px; color: #aeb9b0; font-size: 11px; }
+.private-room-info { margin: 12px 0; color: #aeb9b0; font-size: 12px; }
+.private-room-info code { display: block; margin: 5px 0; color: #e8eee8; font-size: 14px; overflow-wrap: anywhere; user-select: all; }
+.private-room-info p { margin: 0; font-size: 11px; line-height: 1.5; }
 .lobby-form p { flex-basis: 100%; margin: 0; color: #96a39b; font-size: 11px; }
 .lobby-identity, .lobby-empty { color: #aeb9b0; font-size: 12px; }
 .lobby-identity span { margin-left: 12px; overflow-wrap: anywhere; }
@@ -246,6 +253,7 @@ h2 { margin: 0; font: 500 23px "Noto Serif JP", serif; letter-spacing: 0.06em; }
 .lobby-rooms li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); background: rgba(226, 238, 224, 0.035); }
 .lobby-rooms li div { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .lobby-rooms li span { color: #96a39b; font-size: 11px; }
+.lobby-rooms li .lobby-room-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lobby-rooms .create-button { min-width: 90px; justify-content: center; }
 .lobby-error { color: #ffb9ac; font-size: 12px; }
 .lobby-player-id { overflow-wrap: anywhere; }

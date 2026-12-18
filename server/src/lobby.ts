@@ -3,6 +3,8 @@ import { RAISE_STAKES } from "../../web/src/raise";
 import { ComboGame, type ComboView } from "./combo";
 import { StackGame, type StackView } from "./stack";
 import { BOT_NAMES, chooseBotAction, isBotKind, type BotAction, type BotKind } from "./bot";
+import { CHAT_MAX_LENGTH, type ChatPermission, type TableSettings } from "../../web/src/tableSettings";
+import { ROOM_PASSWORD_MAX_LENGTH } from "../../web/src/privateRoom";
 
 export interface Player {
   id: string;
@@ -10,42 +12,133 @@ export interface Player {
   bot?: BotKind;
 }
 
+export interface ChatMessage {
+  id: string;
+  name: string;
+  role: "player" | "spectator";
+  text: string;
+}
+
+export interface ChatView {
+  roomId: string;
+  messages: ChatMessage[];
+}
+
 export interface Room {
   id: string;
   name: string;
   hostId: string;
   players: Player[];
-  settings: Record<string, boolean>;
+  spectators: Player[];
+  settings: TableSettings;
   mode: ModeId;
   capacity: number;
   raiseStake?: number;
   playing?: boolean;
   notice?: string;
+  privateRoom?: { inviteCode: string; spectatorPasswordRequired: boolean };
+  publicAccess?: { playerPasswordRequired: boolean; spectatorPasswordRequired: boolean };
 }
 
 const settingKeys = [
   "redFives", "openTanyao", "atozuke", "ippatsuUradora",
   "bust", "abortiveDraws", "sanmaKitaNuki",
   "openRiichi", "openRiichiYakuman",
+  "timeLimitEnabled",
 ] as const;
 
 function validName(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.trim().length <= 30;
 }
 
-function validSettings(value: unknown): value is Record<string, boolean> {
+function validSettings(value: unknown): value is TableSettings {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const settings = value as Record<string, unknown>;
-  return Object.keys(settings).length === settingKeys.length &&
-    settingKeys.every((key) => typeof settings[key] === "boolean");
+  const validChat = (permission: unknown): permission is ChatPermission =>
+    permission === "send" || permission === "view" || permission === "none";
+  return Object.keys(settings).length === settingKeys.length + 3 &&
+    settingKeys.every((key) => typeof settings[key] === "boolean") &&
+    typeof settings.timeLimitSeconds === "number" && Number.isInteger(settings.timeLimitSeconds) &&
+    settings.timeLimitSeconds >= 1 && settings.timeLimitSeconds <= 300 &&
+    validChat(settings.playerChat) && validChat(settings.spectatorChat);
 }
 
 export class Lobby {
   private readonly players = new Map<string, Player>();
   private readonly rooms = new Map<string, Room>();
+  private readonly roomPasswords = new Map<string, string>();
   private readonly games = new Map<string, ComboGame>();
   private readonly stackGames = new Map<string, StackGame>();
+  private readonly chats = new Map<string, ChatMessage[]>();
   private readonly disconnected = new Set<string>();
+  private readonly disconnectedSpectators = new Set<string>();
+  private readonly spectatorPerspectives = new Map<string, number | "all">();
+  private readonly disconnectTimes = new Map<string, number>();
+  private readonly timers = new Map<string, { game: ComboGame; decision: object | string; deadline: number; pauseUntil: number | null }>();
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  private syncTimers(): void {
+    for (const room of this.rooms.values()) {
+      const game = this.games.get(room.id);
+      const decision = game?.timeDecision();
+      if (!room.settings.timeLimitEnabled || !game || !decision) {
+        this.timers.delete(room.id);
+        continue;
+      }
+      const current = this.timers.get(room.id);
+      if (current?.game === game && current.decision === decision) continue;
+      const now = this.now();
+      const disconnects = room.players.flatMap((player) => {
+        const time = this.disconnectTimes.get(player.id);
+        return time === undefined ? [] : [time];
+      });
+      const pauseUntil = current?.game === game ? current.pauseUntil :
+        disconnects.length ? Math.max(...disconnects) + 10_000 : null;
+      this.timers.set(room.id, {
+        game, decision,
+        deadline: Math.max(now, pauseUntil ?? now) + room.settings.timeLimitSeconds * 1000,
+        pauseUntil,
+      });
+    }
+    for (const id of this.timers.keys()) {
+      if (!this.rooms.has(id)) this.timers.delete(id);
+    }
+  }
+
+  private isPaused(room: Room): boolean {
+    if (!room.players.some((player) => this.disconnected.has(player.id))) return false;
+    if (!room.settings.timeLimitEnabled || !this.games.has(room.id)) return true;
+    return room.players.some((player) => {
+      const time = this.disconnectTimes.get(player.id);
+      return time !== undefined && this.now() < time + 10_000;
+    });
+  }
+
+  advanceTimers(): boolean {
+    this.syncTimers();
+    let changed = false;
+    const now = this.now();
+    for (const [roomId, timer] of this.timers) {
+      if (now < timer.deadline) continue;
+      timer.game.expireTimeDecision();
+      this.timers.delete(roomId);
+      changed = true;
+    }
+    this.syncTimers();
+    return changed;
+  }
+
+  nextTimerAt(): number | null {
+    this.syncTimers();
+    const now = this.now();
+    let next: number | null = null;
+    for (const timer of this.timers.values()) {
+      const wake = timer.pauseUntil !== null && timer.pauseUntil > now ? timer.pauseUntil : timer.deadline;
+      if (next === null || wake < next) next = wake;
+    }
+    return next;
+  }
 
   register(id: string, name: unknown): string | undefined {
     if (this.players.has(id)) return "登録済みです。";
@@ -53,7 +146,7 @@ export class Lobby {
     this.players.set(id, { id, name: name.trim() });
   }
 
-  create(id: string, roomId: string, name: unknown, settings: unknown, modeId: unknown, capacity: unknown, raiseStake: unknown): string | undefined {
+  create(id: string, roomId: string, name: unknown, settings: unknown, modeId: unknown, capacity: unknown, raiseStake: unknown, privacy?: unknown, publicAccess?: unknown): string | undefined {
     const player = this.players.get(id);
     if (!player) return "先に名前を登録してください。";
     if (this.findRoom(id)) return "既にルームに参加しています。";
@@ -67,21 +160,115 @@ export class Lobby {
     if (mode.id === "raise" && (typeof raiseStake !== "number" || !RAISE_STAKES.some((stake) => stake === raiseStake))) {
       return "リーチ供託額が正しくありません。";
     }
+    if (privacy !== undefined && publicAccess !== undefined) return "ルームの公開設定が正しくありません。";
+    let privateRoom: Room["privateRoom"];
+    let publicPolicy: Room["publicAccess"];
+    if (privacy !== undefined) {
+      if (!privacy || typeof privacy !== "object" || Array.isArray(privacy)) return "非公開ルームの設定が正しくありません。";
+      const options = privacy as Record<string, unknown>;
+      if (typeof options.password !== "string" || !options.password.trim() || options.password.length > ROOM_PASSWORD_MAX_LENGTH) {
+        return `パスワードは1〜${ROOM_PASSWORD_MAX_LENGTH}文字で入力してください。`;
+      }
+      if (typeof options.spectatorPasswordRequired !== "boolean") return "観客のパスワード設定が正しくありません。";
+      let inviteCode: string;
+      do {
+        inviteCode = Array.from(crypto.getRandomValues(new Uint8Array(10)), (byte) => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
+      } while (this.snapshot().some((room) => room.privateRoom?.inviteCode === inviteCode));
+      privateRoom = { inviteCode, spectatorPasswordRequired: options.spectatorPasswordRequired };
+      this.roomPasswords.set(roomId, options.password);
+    }
+    if (publicAccess !== undefined) {
+      if (!publicAccess || typeof publicAccess !== "object" || Array.isArray(publicAccess)) return "パスワード設定が正しくありません。";
+      const options = publicAccess as Record<string, unknown>;
+      if (typeof options.playerPasswordRequired !== "boolean" || typeof options.spectatorPasswordRequired !== "boolean") {
+        return "パスワード設定が正しくありません。";
+      }
+      if (typeof options.password !== "string" || options.password.length > ROOM_PASSWORD_MAX_LENGTH ||
+        ((options.playerPasswordRequired || options.spectatorPasswordRequired) && !options.password.trim())) {
+        return `パスワードは1〜${ROOM_PASSWORD_MAX_LENGTH}文字で入力してください。`;
+      }
+      publicPolicy = {
+        playerPasswordRequired: options.playerPasswordRequired,
+        spectatorPasswordRequired: options.spectatorPasswordRequired,
+      };
+      if (options.playerPasswordRequired || options.spectatorPasswordRequired) this.roomPasswords.set(roomId, options.password);
+    }
     this.rooms.set(roomId, {
-      id: roomId, name: name.trim(), hostId: id, players: [player],
+      id: roomId, name: name.trim(), hostId: id, players: [player], spectators: [],
       settings: { ...settings }, mode: mode.id, capacity,
       ...(mode.id === "raise" && typeof raiseStake === "number" ? { raiseStake } : {}),
+      ...(privateRoom ? { privateRoom } : {}),
+      ...(publicPolicy ? { publicAccess: publicPolicy } : {}),
     });
   }
 
-  join(id: string, roomId: unknown): string | undefined {
+  join(id: string, roomId: unknown, role: unknown = "player", password?: unknown): string | undefined {
     const player = this.players.get(id);
     if (!player) return "先に名前を登録してください。";
     if (this.findRoom(id)) return "既にルームに参加しています。";
     const room = typeof roomId === "string" ? this.rooms.get(roomId) : undefined;
     if (!room) return "ルームが見つかりません。";
+    if (role !== "player" && role !== "spectator") return "参加方法が正しくありません。";
+    const needsPassword = room.privateRoom
+      ? role === "player" || room.privateRoom.spectatorPasswordRequired
+      : role === "player" ? room.publicAccess?.playerPasswordRequired : room.publicAccess?.spectatorPasswordRequired;
+    if (needsPassword) {
+      const expectedPassword = this.roomPasswords.get(room.id);
+      if (expectedPassword === undefined) throw new Error("Room password not found");
+      if (password !== expectedPassword) return room.privateRoom ? "参加コードまたはパスワードが正しくありません。" : "パスワードが正しくありません。";
+    }
+    if (role === "spectator") {
+      room.spectators.push(player);
+      this.spectatorPerspectives.set(id, 0);
+      return;
+    }
+    if (room.playing) return "対局中はプレイヤーとして参加できません。";
     if (room.players.length >= room.capacity) return "このルームは満員です。";
     room.players.push(player);
+  }
+
+  joinPrivate(id: string, inviteCode: unknown, password: unknown, role: unknown): string | undefined {
+    const code = typeof inviteCode === "string" ? inviteCode.trim().toUpperCase() : "";
+    const room = this.snapshot().find((item) => item.privateRoom?.inviteCode === code);
+    if (!room) return "参加コードまたはパスワードが正しくありません。";
+    return this.join(id, room.id, role, password);
+  }
+
+  setSpectatorPerspective(id: string, perspective: unknown): string | undefined {
+    const room = this.findRoom(id);
+    if (!room || !room.spectators.some((spectator) => spectator.id === id)) return "観客として参加してください。";
+    const seats = room.mode === "combo" ? 4 : room.capacity;
+    if (perspective !== "all" && (typeof perspective !== "number" || !Number.isInteger(perspective) || perspective < 0 || perspective >= seats)) {
+      return "観戦する視点が正しくありません。";
+    }
+    this.spectatorPerspectives.set(id, perspective);
+  }
+
+  sendChat(id: string, text: unknown): string | undefined {
+    const room = this.findRoom(id);
+    if (!room?.playing) return "チャットは対局中のみ利用できます。";
+    const player = this.players.get(id);
+    if (!player) return "ルームに参加してください。";
+    const role = room.spectators.some((spectator) => spectator.id === id) ? "spectator" : "player";
+    const permission = role === "spectator" ? room.settings.spectatorChat : room.settings.playerChat;
+    if (permission !== "send") return "チャットの発言権限がありません。";
+    if (typeof text !== "string" || !text.trim() || text.length > CHAT_MAX_LENGTH) {
+      return `チャットは1〜${CHAT_MAX_LENGTH}文字で入力してください。`;
+    }
+    const messages = this.chats.get(room.id);
+    if (!messages) throw new Error("Chat history not found for active room");
+    messages.push({ id: crypto.randomUUID(), name: player.name, role, text: text.trim() });
+    if (messages.length > 100) messages.shift();
+  }
+
+  chatView(id: string): ChatView | null {
+    const room = this.findRoom(id);
+    if (!room?.playing) return null;
+    const spectator = room.spectators.some((item) => item.id === id);
+    if ((spectator ? room.settings.spectatorChat : room.settings.playerChat) === "none") return null;
+    const messages = this.chats.get(room.id);
+    if (!messages) throw new Error("Chat history not found for active room");
+    return { roomId: room.id, messages: [...messages] };
   }
 
   addBot(id: string, kind: unknown): string | undefined {
@@ -108,26 +295,56 @@ export class Lobby {
   leave(id: string): void {
     const room = this.findRoom(id);
     if (!room) return;
-    if (this.games.delete(room.id) || this.stackGames.delete(room.id)) {
+    if (room.spectators.some((spectator) => spectator.id === id)) {
+      room.spectators = room.spectators.filter((spectator) => spectator.id !== id);
+      this.disconnectedSpectators.delete(id);
+      this.spectatorPerspectives.delete(id);
+      return;
+    }
+    const hadGame = this.games.delete(room.id);
+    const hadStack = this.stackGames.delete(room.id);
+    if (hadGame || hadStack) {
       room.playing = false;
+      this.chats.delete(room.id);
       room.notice = "プレイヤーが退出したため、対局を終了しました。";
       for (const player of room.players) {
         if (this.disconnected.delete(player.id)) this.players.delete(player.id);
+        this.disconnectTimes.delete(player.id);
       }
+      this.timers.delete(room.id);
       room.players = room.players.filter((player) => this.players.has(player.id));
     }
     room.players = room.players.filter((player) => player.id !== id);
     const humans = room.players.filter((player) => !player.bot);
     if (humans.length === 0) {
       for (const player of room.players) this.players.delete(player.id);
+      for (const spectator of room.spectators) {
+        this.spectatorPerspectives.delete(spectator.id);
+        if (this.disconnectedSpectators.delete(spectator.id)) this.players.delete(spectator.id);
+      }
       this.rooms.delete(room.id);
+      this.roomPasswords.delete(room.id);
     } else if (room.hostId === id) room.hostId = humans[0].id;
   }
 
   disconnect(id: string): boolean {
     const room = this.findRoom(id);
+    if (room?.spectators.some((spectator) => spectator.id === id) && (this.games.has(room.id) || this.stackGames.has(room.id))) {
+      this.disconnectedSpectators.add(id);
+      return true;
+    }
     if (room && (this.games.has(room.id) || this.stackGames.has(room.id))) {
+      if (this.disconnected.has(id)) return true;
+      this.syncTimers();
+      const now = this.now();
       this.disconnected.add(id);
+      this.disconnectTimes.set(id, now);
+      const timer = this.timers.get(room.id);
+      if (timer) {
+        const pauseUntil = now + 10_000;
+        timer.deadline += pauseUntil - Math.max(now, timer.pauseUntil ?? now);
+        timer.pauseUntil = pauseUntil;
+      }
       return true;
     }
     this.leave(id);
@@ -136,7 +353,24 @@ export class Lobby {
   }
 
   restore(id: string): boolean {
-    return this.disconnected.delete(id);
+    if (this.disconnectedSpectators.delete(id)) return true;
+    const room = this.findRoom(id);
+    if (!this.disconnected.delete(id)) return false;
+    this.disconnectTimes.delete(id);
+    if (room) {
+      const timer = this.timers.get(room.id);
+      if (timer?.pauseUntil !== null && timer?.pauseUntil !== undefined) {
+        const disconnects = room.players.flatMap((player) => {
+          const time = this.disconnectTimes.get(player.id);
+          return time === undefined ? [] : [time];
+        });
+        const pauseUntil = disconnects.length ? Math.max(...disconnects) + 10_000 : null;
+        const now = this.now();
+        timer.deadline -= Math.max(0, timer.pauseUntil - now) - Math.max(0, (pauseUntil ?? now) - now);
+        timer.pauseUntil = pauseUntil;
+      }
+    }
+    return true;
   }
 
   hasPlayer(id: string): boolean {
@@ -165,11 +399,13 @@ export class Lobby {
         openTanyao: room.settings.openTanyao, ippatsuUradora: room.settings.ippatsuUradora,
       } : undefined));
     room.playing = true;
+    this.chats.set(room.id, []);
     delete room.notice;
   }
 
   private botAction(room: Room): { player: Player; action: BotAction | "confirmStack" } | null {
-    if (room.players.some((player) => this.disconnected.has(player.id))) return null;
+    this.syncTimers();
+    if (this.isPaused(room)) return null;
     this.transitionStackGame(room);
     const game = this.games.get(room.id);
     const stack = this.stackGames.get(room.id);
@@ -222,49 +458,56 @@ export class Lobby {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
-    return game.discard(id, index, revision, room.players.some((player) => this.disconnected.has(player.id)), riichi, openRiichi);
+    if (!room.players.some((player) => player.id === id)) return "観客は対局を操作できません。";
+    return game.discard(id, index, revision, this.isPaused(room), riichi, openRiichi);
   }
 
   tsumo(id: string, revision: unknown): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
-    return game.tsumo(id, revision, room.players.some((player) => this.disconnected.has(player.id)));
+    if (!room.players.some((player) => player.id === id)) return "観客は対局を操作できません。";
+    return game.tsumo(id, revision, this.isPaused(room));
   }
 
   revealOpenTile(id: string, index: unknown, revision: unknown): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
-    return game.revealOpenTile(id, index, revision, room.players.some((player) => this.disconnected.has(player.id)));
+    if (!room.players.some((player) => player.id === id)) return "観客は対局を操作できません。";
+    return game.revealOpenTile(id, index, revision, this.isPaused(room));
   }
 
   abortNineTerminals(id: string, revision: unknown): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
-    return game.abortNineTerminals(id, revision, room.players.some((player) => this.disconnected.has(player.id)));
+    if (!room.players.some((player) => player.id === id)) return "観客は対局を操作できません。";
+    return game.abortNineTerminals(id, revision, this.isPaused(room));
   }
 
   respond(id: string, seat: unknown, choice: unknown, revision: unknown): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
-    return game.respond(id, seat, choice, revision, room.players.some((player) => this.disconnected.has(player.id)));
+    if (!room.players.some((player) => player.id === id)) return "観客は対局を操作できません。";
+    return game.respond(id, seat, choice, revision, this.isPaused(room));
   }
 
   kan(id: string, kind: unknown, tile: unknown, revision: unknown): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
-    return game.kan(id, kind, tile, revision, room.players.some((player) => this.disconnected.has(player.id)));
+    if (!room.players.some((player) => player.id === id)) return "観客は対局を操作できません。";
+    return game.kan(id, kind, tile, revision, this.isPaused(room));
   }
 
   kita(id: string, revision: unknown): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
-    return game.kita(id, revision, room.players.some((player) => this.disconnected.has(player.id)));
+    if (!room.players.some((player) => player.id === id)) return "観客は対局を操作できません。";
+    return game.kita(id, revision, this.isPaused(room));
   }
 
   gameView(id: string): ComboView | null {
@@ -272,14 +515,37 @@ export class Lobby {
     if (room) this.transitionStackGame(room);
     const game = room && this.games.get(room.id);
     if (!room || !game) return null;
-    return game.view(id, room.players.filter((player) => this.disconnected.has(player.id)).map((player) => player.id));
+    this.syncTimers();
+    const perspective = this.spectatorPerspectives.get(id);
+    const disconnected = room.players.filter((player) => this.disconnected.has(player.id)).map((player) => player.id);
+    const seat = perspective === "all" ? 0 : perspective;
+    const viewedPlayer = seat === undefined ? id : game.view(id, []).seats[seat].player.id;
+    const view = game.view(viewedPlayer, disconnected, perspective === "all");
+    if (perspective !== undefined) {
+      view.spectatorPerspective = perspective;
+      if (view.calls) view.calls.options = [];
+      view.selfKans = [];
+      view.riichiDiscards = [];
+      view.canTsumo = false;
+      view.canAbortNineTerminals = false;
+      view.canKita = false;
+    }
+    const timer = this.timers.get(room.id);
+    view.pausedForDisconnect = this.isPaused(room);
+    view.timeLimit = timer ? { deadline: timer.deadline, pauseUntil: timer.pauseUntil, serverNow: this.now() } : null;
+    return view;
   }
 
   stackView(id: string): StackView | null {
     const room = this.findRoom(id);
     const game = room && this.stackGames.get(room.id);
     if (!room || !game) return null;
-    return game.view(id, room.players.filter((player) => this.disconnected.has(player.id)).map((player) => player.id));
+    const perspective = this.spectatorPerspectives.get(id);
+    const seat = perspective === "all" ? 0 : perspective;
+    const viewedPlayer = seat === undefined ? id : room.players[seat].id;
+    const view = game.view(viewedPlayer, room.players.filter((player) => this.disconnected.has(player.id)).map((player) => player.id), perspective === "all");
+    view.spectatorPerspective = perspective ?? null;
+    return view;
   }
 
   stackTick(id: string): string | undefined {
@@ -312,7 +578,7 @@ export class Lobby {
     const game = room && this.games.get(room.id);
     if (!room || !game || room.mode !== "honki") return "漢気麻雀の対局が見つかりません。";
     if (room.hostId !== id) return "次の局を開始できるのはホストだけです。";
-    if (room.players.some((player) => this.disconnected.has(player.id))) return "プレイヤーの復帰を待っています。";
+    if (this.isPaused(room)) return "プレイヤーの復帰を待っています。";
     const view = game.view(id, []);
     if (revision !== view.revision) return "対局状態が更新されています。";
     if (!view.finished || !view.honki?.chombo.length) return "次の局を開始できません。";
@@ -333,6 +599,7 @@ export class Lobby {
     const room = this.findRoom(id);
     const game = room && this.stackGames.get(room.id);
     if (!room || !game) return "山積みが見つかりません。";
+    if (!room.players.some((player) => player.id === id)) return "観客は対局を操作できません。";
     return game.swap(id, from, to, revision, room.players.some((player) => this.disconnected.has(player.id)));
   }
 
@@ -340,6 +607,7 @@ export class Lobby {
     const room = this.findRoom(id);
     const game = room && this.stackGames.get(room.id);
     if (!room || !game) return "山積みが見つかりません。";
+    if (!room.players.some((player) => player.id === id)) return "観客は対局を操作できません。";
     return game.confirm(id, revision, room.players.some((player) => this.disconnected.has(player.id)));
   }
 
@@ -349,11 +617,12 @@ export class Lobby {
     const stack = room && this.stackGames.get(room.id);
     if (!room || (!game && !stack)) return "対局が見つかりません。";
     if (room.hostId !== id) return "待機画面に戻せるのはホストだけです。";
-    if (room.players.some((player) => this.disconnected.has(player.id))) return "プレイヤーの復帰を待っています。";
+    if (this.isPaused(room)) return "プレイヤーの復帰を待っています。";
     if (game && !game.view(id, []).finished || stack && stack.view(id, []).phase !== "dealt") return "対局はまだ終了していません。";
     this.games.delete(room.id);
     this.stackGames.delete(room.id);
     room.playing = false;
+    this.chats.delete(room.id);
     room.notice = "対局が終了しました。";
   }
 
@@ -361,8 +630,13 @@ export class Lobby {
     return Array.from(this.rooms.values());
   }
 
+  snapshotFor(id: string): Room[] {
+    return this.snapshot().filter((room) => !room.privateRoom ||
+      room.players.some((player) => player.id === id) || room.spectators.some((spectator) => spectator.id === id));
+  }
+
   private findRoom(id: string): Room | undefined {
-    return this.snapshot().find((room) => room.players.some((player) => player.id === id));
+    return this.snapshot().find((room) => room.players.some((player) => player.id === id) || room.spectators.some((spectator) => spectator.id === id));
   }
 }
 

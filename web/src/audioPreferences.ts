@@ -1,3 +1,5 @@
+import type { AudioOutput } from "./audioOutput";
+
 export type AudioSettings = {
   bgm: number;
   se: number;
@@ -9,7 +11,7 @@ const DEFAULT_SETTINGS: AudioSettings = { bgm: 0.3, se: 1 };
 let settings: AudioSettings = DEFAULT_SETTINGS;
 let initialized = false;
 let storageError: string | null = null;
-const activeBgm = new Set<HTMLAudioElement>();
+const activeBgm = new Set<AudioOutput>();
 
 function initialize() {
   if (initialized) return;
@@ -45,7 +47,7 @@ export function getAudioSettingsError(): string | null {
 export function saveAudioSettings(next: AudioSettings): string | null {
   initialize();
   settings = next;
-  for (const audio of activeBgm) audio.volume = next.bgm;
+  for (const output of activeBgm) output.setVolume(next.bgm);
   if (typeof localStorage === "undefined") return null;
 
   try {
@@ -58,8 +60,8 @@ export function saveAudioSettings(next: AudioSettings): string | null {
   return storageError;
 }
 
-export function registerBgm(audio: HTMLAudioElement): () => void {
-  activeBgm.add(audio);
-  audio.volume = getAudioSettings().bgm;
-  return () => activeBgm.delete(audio);
+export function registerBgm(output: AudioOutput): () => void {
+  activeBgm.add(output);
+  output.setVolume(getAudioSettings().bgm);
+  return () => activeBgm.delete(output);
 }
