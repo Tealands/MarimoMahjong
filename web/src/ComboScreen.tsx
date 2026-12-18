@@ -5,6 +5,7 @@ import TileFace from "./TileFace";
 import { tileData } from "./tileData";
 import SpectatorControls from "./SpectatorControls";
 import PrivateRoomInfo from "./PrivateRoomInfo";
+import { getRaiseBonusHan, RAISE_STAKES } from "./raise";
 import "./game.css";
 import "./combo.css";
 
@@ -36,7 +37,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
   onLeave: () => void;
   onEnd: () => void;
   onContinueHonki?: (revision: number) => void;
-  onNextHand?: (revision: number) => void;
+  onNextHand?: (revision: number, raiseStake?: number) => void;
 }) {
   const [playerSelectedSeat, setSelectedSeat] = useState(() =>
     game.seats[game.turn].player.id === player.id
@@ -49,6 +50,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
   const [declaring, setDeclaring] = useState<{ seat: number; revision: number; open: boolean } | null>(null);
   const [now, setNow] = useState(Date.now);
   const [clockOffset, setClockOffset] = useState(() => game.timeLimit ? game.timeLimit.serverNow - Date.now() : 0);
+  const [nextRaiseStake, setNextRaiseStake] = useState(game.raiseStake ?? room.raiseStake ?? RAISE_STAKES[0]);
   const [autoFollowTurn, setAutoFollowTurn] = useState(true);
   const spectator = game.spectatorPerspective !== null;
   const selectedSeat = spectator ? (game.spectatorPerspective === "all" ? 0 : game.spectatorPerspective!) : playerSelectedSeat;
@@ -89,6 +91,10 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
     const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(timer);
   }, [game.timeLimit?.deadline, game.timeLimit?.pauseUntil, game.timeLimit?.serverNow]);
+
+  useEffect(() => {
+    setNextRaiseStake(game.raiseStake ?? room.raiseStake ?? RAISE_STAKES[0]);
+  }, [game.raiseStake, room.raiseStake]);
 
   function discard(index: number) {
     setSelectedTile(null);
@@ -523,7 +529,17 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
             ))}
           </div>
           {game.finished && room.hostId === player.id && <div className="info-block">
-            {game.match?.canContinue && <button className="create-button" type="button" disabled={paused || !onNextHand} onClick={() => onNextHand?.(game.revision)}>次の局を開始</button>}
+            {game.match?.canContinue && room.mode === "raise" && (
+              <label className="combo-raise-select">
+                次局の供託レート
+                <select value={nextRaiseStake} onChange={(event) => setNextRaiseStake(Number(event.currentTarget.value))}>
+                  {RAISE_STAKES.map((stake) => (
+                    <option value={stake} key={stake}>{stake.toLocaleString()}点（+{getRaiseBonusHan(stake)}翻）</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {game.match?.canContinue && <button className="create-button" type="button" disabled={paused || !onNextHand} onClick={() => onNextHand?.(game.revision, room.mode === "raise" ? nextRaiseStake : undefined)}>次の局を開始</button>}
             {!game.match && game.honki && game.honki.chombo.length > 0 && <button className="create-button" type="button" disabled={paused} onClick={() => onContinueHonki?.(game.revision)}>次の局を開始</button>}
             {game.match?.finished && <p className="combo-status">対局終了。最終持ち点を確認してください。</p>}
             <button className="create-button" type="button" disabled={paused} onClick={onEnd}>待機画面に戻る</button>

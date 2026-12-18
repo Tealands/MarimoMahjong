@@ -11,7 +11,7 @@ import { M_LEAGUE_DEFAULTS } from "./tableSettings";
 
 const players: Player[] = ["a", "b", "c", "d"].map((id) => ({ id, name: id.toUpperCase() }));
 
-function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], kita = true, honki = false, deadTiles?: number[], match?: MatchState): ComboGame {
+function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], kita = true, honki = false, deadTiles?: number[], match?: MatchState, raiseStake?: number): ComboGame {
   const count = hands.length;
   const tiles = Array.from({ length: 136 }, (_, index) => Math.floor(index / 4))
     .filter((tile) => count === 4 || tile < 1 || tile > 7);
@@ -34,7 +34,7 @@ function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], k
     moves.push(index);
     [tiles[i], tiles[index]] = [tiles[index], tiles[i]];
   }
-  return new ComboGame(players.slice(0, count), false, () => moves.shift()!, true, { kita }, undefined,
+  return new ComboGame(players.slice(0, count), false, () => moves.shift()!, true, { kita, ...(raiseStake === undefined ? {} : { raiseStake }) }, undefined,
     honki ? { round: 0, scores: Array(count).fill(match?.startingPoints ?? 25000), revision: 0, openTanyao: true, ippatsuUradora: true } : undefined,
     undefined, match);
 }
@@ -472,7 +472,7 @@ describe("normal mahjong", () => {
     "allows only drawn north after riichi (next tile %i)",
     (next, allowed) => {
       const hand = [10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 30];
-      const game = gameWithHands([hand, [], []], 18, [19, 20, next]);
+      const game = gameWithHands([hand, [], []], 18, [19, 20, next, 9]);
       let view = game.view("a", []);
       expect(view.riichiDiscards).toContain(13);
       expect(game.discard("a", 13, view.revision, false, true)).toBeUndefined();
@@ -483,7 +483,8 @@ describe("normal mahjong", () => {
         passCalls(game);
       }
       view = game.view("a", []);
-      expect(view.seats[0].drawn).toBe(next);
+      expect(view.turn).toBe(allowed ? 0 : 1);
+      expect(view.seats[0].drawn).toBe(allowed ? next : null);
       expect(view.canKita).toBe(allowed);
       if (allowed) {
         expect(game.kita("a", view.revision, false)).toBeUndefined();
@@ -491,6 +492,8 @@ describe("normal mahjong", () => {
         expect(after.seats[0].riichi).toBe(true);
         expect(after.seats[0].hand).toContain(30);
         expect(after.seats[0].kita).toBe(1);
+        expect(after.turn).toBe(1);
+        expect(after.seats[0].drawn).toBeNull();
       } else expect(game.kita("a", view.revision, false)).toBeDefined();
     },
   );
@@ -647,6 +650,33 @@ describe("normal mahjong", () => {
     const next = lobby.gameView("a")!;
     expect(next.match).toMatchObject({ round: 0, honba: 1 });
     expect(next.seats[0].player.id).toBe("a");
+  });
+
+  it("lets the host choose a raise stake for each hand", () => {
+    const lobby = new Lobby();
+    players.slice(0, 3).forEach((player) => lobby.register(player.id, player.name));
+    const settings = { ...M_LEAGUE_DEFAULTS, matchLength: "east" as const };
+    expect(lobby.create("a", "raise-match", "Raise", settings, "raise", 3, 1000)).toBeUndefined();
+    players.slice(1, 3).forEach((player) => lobby.join(player.id, "raise-match"));
+    expect(lobby.start("a")).toBeUndefined();
+
+    const hand = [9, 10, 11, 12, 13, 14, 18, 19, 20, 24, 25, 26, 27];
+    const game = gameWithHands([hand, [], []], 27, [], true, false, undefined, matchState(3, "east"), 1000);
+    lobby["games"].set("raise-match", game);
+    expect(game.tsumo("a", 0, false)).toBeUndefined();
+    const view = game.view("a", []);
+    const html = renderToStaticMarkup(createElement(ComboScreen, {
+      room: lobby.snapshot()[0], player: players[0], game: view, connected: true, error: "",
+      onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {},
+      onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {}, onNextHand: () => {},
+    }));
+    expect(html).toContain("次局の供託レート");
+    expect(html).toContain("32,000点（+10翻）");
+    expect(lobby.nextHand("a", view.revision, 3000)).toContain("リーチ供託額");
+    expect(lobby.snapshot()[0].raiseStake).toBe(1000);
+    expect(lobby.nextHand("a", view.revision, 8000)).toBeUndefined();
+    expect(lobby.snapshot()[0].raiseStake).toBe(8000);
+    expect(lobby.gameView("a")?.raiseStake).toBe(8000);
   });
 
 });

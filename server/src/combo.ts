@@ -375,6 +375,7 @@ export class ComboGame {
     seat.drawn = this.drawReplacement();
     this.setOpenPendingAfterDraw(seat);
     this.event = { type: "call", drawn: true };
+    this.autoDiscardRiichi();
   }
 
   tsumo(playerId: string, revision: unknown, paused: boolean): string | undefined {
@@ -428,6 +429,7 @@ export class ComboGame {
     this.setOpenPendingAfterDraw(seat);
     this.revision++;
     this.event = { type: "call", drawn: true };
+    this.autoDiscardRiichi();
   }
 
   abortNineTerminals(playerId: string, revision: unknown, paused: boolean): string | undefined {
@@ -541,11 +543,7 @@ export class ComboGame {
       } : null,
       selfKans: !pending && !this.finished && this.seats[this.turn].playerId === playerId ? this.selfKanOptions() : [],
       riichiDiscards: !pending && !this.finished && this.seats[this.turn].playerId === playerId ? this.riichiOptions() : [],
-      canTsumo: !pending && !this.finished && this.seats[this.turn].playerId === playerId &&
-        this.seats[this.turn].drawn !== null && isWinningHand([...this.seats[this.turn].hand, this.seats[this.turn].drawn!], this.seats[this.turn].melds.length) &&
-        (this.honki
-          ? this.honkiCanWin(this.turn, "tsumo", this.seats[this.turn].drawn!)
-          : this.hasYaku(this.turn, "tsumo", this.seats[this.turn].drawn!)),
+      canTsumo: !pending && !this.finished && this.seats[this.turn].playerId === playerId && this.canTsumo(this.turn),
       canAbortNineTerminals: !pending && !this.finished && this.seats[this.turn].playerId === playerId && this.canAbortNineTerminals(),
       canKita: !pending && !this.finished && this.seats[this.turn].playerId === playerId && this.canKita(),
       abortiveDraw: this.abortiveDraw ? { ...this.abortiveDraw } : null,
@@ -783,6 +781,29 @@ export class ComboGame {
     this.replacementDraw = false;
     seat.drawn = this.draw();
     this.setOpenPendingAfterDraw(seat);
+    this.autoDiscardRiichi();
+  }
+
+  private canTsumo(seatIndex: number): boolean {
+    const seat = this.seats[seatIndex];
+    return seat.drawn !== null && isWinningHand([...seat.hand, seat.drawn], seat.melds.length) &&
+      (this.honki
+        ? this.honkiCanWin(seatIndex, "tsumo", seat.drawn)
+        : this.hasYaku(seatIndex, "tsumo", seat.drawn));
+  }
+
+  private autoDiscardRiichi(): void {
+    const seat = this.seats[this.turn];
+    if (!seat.riichi || seat.drawn === null ||
+      this.canTsumo(this.turn) || this.selfKanOptions().length || this.canKita()) return;
+    if (seat.openPending) {
+      const candidate = this.openCandidates(seat)[0];
+      if (candidate === undefined) throw new Error("立直後に公開できる牌がありません。");
+      const revealError = this.revealOpenTile(seat.playerId, candidate, this.revision, false);
+      if (revealError) throw new Error(`立直後の自動公開に失敗しました: ${revealError}`);
+    }
+    const error = this.discard(seat.playerId, seat.hand.length, this.revision, false);
+    if (error) throw new Error(`立直後の自動ツモ切りに失敗しました: ${error}`);
   }
 
   private canAbortNineTerminals(): boolean {

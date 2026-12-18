@@ -419,10 +419,11 @@ describe("winning hands and riichi", () => {
       passCalls(game);
     }
     opponent = game.view("b", []);
-    expect(opponent.turn).toBe(0);
+    expect(opponent.turn).toBe(1);
     expect(opponent.seats[0].drawn).toBeNull();
     expect(opponent.seats[0].revealed).toEqual(ready);
-    expect(opponent.seats[0].hasDrawn).toBe(true);
+    expect(opponent.seats[0].hasDrawn).toBe(false);
+    expect(opponent.seats[0].discards).toHaveLength(2);
   });
 
   it.each([false, true])("applies open-riichi ron penalty only when configured: %s", (penalty) => {
@@ -453,15 +454,14 @@ describe("winning hands and riichi", () => {
     let view = game.view("a", []);
     expect(game.discard("a", 13, view.revision, false, true)).toBeUndefined();
     passCalls(game);
-    for (const owner of ["b", "b", "a"]) {
+    for (let count = 0; count < 2; count++) {
+      const owner = "b";
       view = game.view(owner, []);
       expect(game.discard(owner, view.seats[view.turn].hand!.length, view.revision, false)).toBeUndefined();
-      passCalls(game);
+      if (count === 0) passCalls(game);
     }
     view = game.view("a", []);
-    expect(view.turn).toBe(1);
-    expect(view.seats[1].drawn).toBe(31);
-    expect(game.discard("a", 13, view.revision, false)).toBeUndefined();
+    expect(view.calls?.options.some((option) => option.seat === 0)).toBe(true);
     chooseCall(game, "a", 0, "ron");
     passCalls(game);
     expect(game.view("a", []).scoring[0].yaku).toContainEqual({ name: "オープン立直", han: 2, yakuman: false });
@@ -495,9 +495,9 @@ describe("winning hands and riichi", () => {
       passCalls(game);
     }
     const turn = game.view("a", []);
-    expect(turn.turn).toBe(0);
-    expect(game.discard("a", 0, turn.revision, false)).toBeDefined();
-    expect(game.discard("a", turn.seats[0].hand!.length, turn.revision, false)).toBeUndefined();
+    expect(turn.turn).toBe(1);
+    expect(turn.seats[0].drawn).toBeNull();
+    expect(turn.seats[0].discards).toHaveLength(2);
   });
 
   it("allows shape-valid tsumo but rejects unauthorized and invalid attempts", () => {
@@ -589,9 +589,16 @@ describe("winning hands and riichi", () => {
       passCalls(game);
     }
     const view = game.view("a", []);
-    expect(view.turn).toBe(0);
-    expect(view.selfKans.some((option) => option.kind === "ankan" && option.tile === 0)).toBe(allowed);
-    expect(game.kan("a", "ankan", 0, view.revision, false) === undefined).toBe(allowed);
+    if (allowed) {
+      expect(view.turn).toBe(0);
+      expect(view.selfKans.some((option) => option.kind === "ankan" && option.tile === 0)).toBe(true);
+      expect(game.kan("a", "ankan", 0, view.revision, false)).toBeUndefined();
+    } else {
+      expect(view.turn).toBe(1);
+      expect(view.seats[0].drawn).toBeNull();
+      expect(view.seats[0].discards).toHaveLength(2);
+      expect(game.kan("a", "ankan", 0, view.revision, false)).toBeDefined();
+    }
   });
 });
 

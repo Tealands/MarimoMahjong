@@ -24,6 +24,8 @@
 .combo-melds-left { left: 11%; top: 50%; transform-origin: top left; transform: rotate(90deg); }
 .combo-melds-right { right: 11%; top: 4%; transform-origin: top right; transform: rotate(-90deg); }
 .combo-meld { display: flex; gap: .1cqw; }
+.combo-raise-select { display: flex; flex-direction: column; gap: .4rem; margin-bottom: 12px; color: #d3e6c6; }
+.combo-raise-select select { min-height: 40px; padding: 8px; border: 1px solid #718a69; background: #23392c; color: #d3e6c6; }
 .combo-meld-tile, .combo-meld-back { width: 2.5cqw; height: 3.5cqw; }
 .combo-called { display: flex; width: 3.5cqw; height: 3.5cqw; align-items: center; justify-content: center; }
 .combo-called .combo-meld-tile { transform: rotate(-90deg); }

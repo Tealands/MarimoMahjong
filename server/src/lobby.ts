@@ -614,7 +614,7 @@ export class Lobby {
       honki, stacked, match, seatPlayers);
   }
 
-  nextHand(id: string, revision: unknown): string | undefined {
+  nextHand(id: string, revision: unknown, raiseStake?: unknown): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game) return "対局が見つかりません。";
@@ -626,6 +626,13 @@ export class Lobby {
     if (!view.finished || !nextMatch) return "次の局を開始できません。";
     const currentMatch = this.matches.get(room.id);
     if (!currentMatch) return "対局設定が見つかりません。";
+    if (room.mode === "raise") {
+      const nextRaiseStake = raiseStake === undefined ? room.raiseStake : raiseStake;
+      if (typeof nextRaiseStake !== "number" || !RAISE_STAKES.some((stake) => stake === nextRaiseStake)) {
+        return "次局のリーチ供託額が正しくありません。";
+      }
+      room.raiseStake = nextRaiseStake;
+    }
     let seatPlayers = view.seats.map((seat) => seat.player);
     const dealerContinues = nextMatch.round === currentMatch.round;
     if (!dealerContinues) seatPlayers.push(seatPlayers.shift()!);
