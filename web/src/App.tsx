@@ -86,9 +86,12 @@ function App() {
   const activeMode = selectableModes.find((mode) => mode.id === selectedMode)!;
   const timeLimitSeconds = Number(timeLimitInput);
   const validTimeLimit = timeLimitInput.trim() !== "" && Number.isInteger(timeLimitSeconds) && timeLimitSeconds >= 1 && timeLimitSeconds <= 300;
+  const validStartingPoints = Number.isInteger(settings.startingPoints) && settings.startingPoints >= 10000 &&
+    settings.startingPoints <= 100000 && settings.startingPoints % 1000 === 0;
   const passwordRequired = roomVisibility === "private" || playerPasswordRequired || spectatorPasswordRequired;
   const capacity = activeMode.capacities.length === 1 ? activeMode.capacities[0] : selectedCapacity;
-  const isSanma = (selectedMode === "four" || selectedMode === "stack" || selectedMode === "raise") && capacity === 3;
+  const isSanma = (selectedMode === "four" || selectedMode === "stack" || selectedMode === "raise" || selectedMode === "open") && capacity === 3;
+  const roundSeatCount = selectedMode === "combo" ? 4 : capacity;
   const currentRoom = lobby.rooms.find((room) => room.players.some((player) => player.id === lobby.player?.id) || room.spectators.some((spectator) => spectator.id === lobby.player?.id));
   const bgmScene: BgmScene = showGamePreview || (currentRoom && lobby.player && (lobby.game || lobby.stack)) ? "game" :
     currentRoom && lobby.player ? "waiting" : "opening";
@@ -120,7 +123,7 @@ function App() {
     return <><GameScreen onBack={() => setShowGamePreview(false)} /><AudioSettings /></>;
   }
   if (currentRoom && lobby.player && lobby.game) {
-    return <><ComboScreen room={currentRoom} player={lobby.player} game={lobby.game} connected={lobby.connected} error={lobby.error} isMobile={device.kind === "mobile"} onSpectatorPerspective={lobby.setSpectatorPerspective} onDiscard={lobby.discard} onCall={lobby.call} onKan={lobby.kan} onKita={lobby.kita} onTsumo={lobby.tsumo} onAbortNineTerminals={lobby.abortNineTerminals} onRevealOpenTile={lobby.revealOpenTile} onLeave={lobby.leave} onEnd={lobby.end} onContinueHonki={lobby.continueHonki} /><ChatPanel key={currentRoom.id} chat={lobby.chat?.roomId === currentRoom.id ? lobby.chat : null} permission={currentRoom.spectators.some((spectator) => spectator.id === lobby.player?.id) ? currentRoom.settings.spectatorChat : currentRoom.settings.playerChat} connected={lobby.connected} onSend={lobby.sendChat} /><AudioSettings /></>;
+    return <><ComboScreen room={currentRoom} player={lobby.player} game={lobby.game} connected={lobby.connected} error={lobby.error} isMobile={device.kind === "mobile"} onSpectatorPerspective={lobby.setSpectatorPerspective} onDiscard={lobby.discard} onCall={lobby.call} onKan={lobby.kan} onKita={lobby.kita} onTsumo={lobby.tsumo} onAbortNineTerminals={lobby.abortNineTerminals} onRevealOpenTile={lobby.revealOpenTile} onLeave={lobby.leave} onEnd={lobby.end} onContinueHonki={lobby.continueHonki} onNextHand={lobby.nextHand} /><ChatPanel key={currentRoom.id} chat={lobby.chat?.roomId === currentRoom.id ? lobby.chat : null} permission={currentRoom.spectators.some((spectator) => spectator.id === lobby.player?.id) ? currentRoom.settings.spectatorChat : currentRoom.settings.playerChat} connected={lobby.connected} onSend={lobby.sendChat} /><AudioSettings /></>;
   }
   if (currentRoom && lobby.player && lobby.stack) {
     return <><StackScreen room={currentRoom} player={lobby.player} stack={lobby.stack} connected={lobby.connected} error={lobby.error} onSpectatorPerspective={lobby.setSpectatorPerspective} onSwap={lobby.stackSwap} onConfirm={lobby.stackConfirm} onTick={lobby.stackTick} onLeave={lobby.leave} onEnd={lobby.end} /><ChatPanel key={currentRoom.id} chat={lobby.chat?.roomId === currentRoom.id ? lobby.chat : null} permission={currentRoom.spectators.some((spectator) => spectator.id === lobby.player?.id) ? currentRoom.settings.spectatorChat : currentRoom.settings.playerChat} connected={lobby.connected} onSend={lobby.sendChat} /><AudioSettings /></>;
@@ -274,6 +277,34 @@ function App() {
             </label>
           ))}
         </div>
+        <div className="match-settings" aria-label="対局形式と詳細ルール">
+          <label>対局形式
+            <select value={settings.matchLength} onChange={(event) => {
+              const matchLength = event.target.value;
+              if (matchLength === "east" || matchLength === "half") setSettings((current) => ({ ...current, matchLength }));
+            }}>
+              <option value="east">東風戦（東1局〜東{roundSeatCount}局）</option>
+              <option value="half">半荘戦（東1局〜南{roundSeatCount}局）</option>
+            </select>
+          </label>
+          <label>持ち点
+            <input type="number" min="10000" max="100000" step="1000" value={settings.startingPoints}
+              onChange={(event) => setSettings((current) => ({ ...current, startingPoints: Number(event.target.value) }))} />
+          </label>
+          {!validStartingPoints && <span role="alert">持ち点は10,000〜100,000の1,000点単位で入力してください。</span>}
+          {isSanma && <label className="match-setting-check">
+            <input type="checkbox" checked={settings.sanmaTsumoLoss} onChange={() => toggleSetting("sanmaTsumoLoss")} />
+            三麻のツモ損あり
+          </label>}
+          <label className="match-setting-check">
+            <input type="checkbox" checked={settings.dealerTenpaiRepeat} onChange={() => toggleSetting("dealerTenpaiRepeat")} />
+            流局時に親テンパイなら連荘
+          </label>
+          <label className="match-setting-check">
+            <input type="checkbox" checked={settings.agariYame} onChange={() => toggleSetting("agariYame")} />
+            オーラス親トップ時に和了止め
+          </label>
+        </div>
         {settings.timeLimitEnabled && (
           <label className="time-limit-setting">
             制限時間（1〜300秒）
@@ -366,7 +397,7 @@ function App() {
             <input type="password" value={roomPassword} onChange={(event) => setRoomPassword(event.target.value)} maxLength={ROOM_PASSWORD_MAX_LENGTH} autoComplete="new-password" />
           </label>
         }
-        <button className="create-button" disabled={!lobby.player || !roomName.trim() || (passwordRequired && !roomPassword.trim()) || (settings.timeLimitEnabled && !validTimeLimit)} onClick={() => lobby.create(roomName, { ...settings, timeLimitSeconds: validTimeLimit ? timeLimitSeconds : M_LEAGUE_DEFAULTS.timeLimitSeconds }, modeForCapacity(selectedMode, capacity), capacity, selectedMode === "raise" ? raiseStake : undefined, roomVisibility === "private" ? { password: roomPassword, spectatorPasswordRequired } : undefined, roomVisibility === "public" ? { password: passwordRequired ? roomPassword : "", playerPasswordRequired, spectatorPasswordRequired } : undefined)}>
+        <button className="create-button" disabled={!lobby.player || !roomName.trim() || (passwordRequired && !roomPassword.trim()) || (settings.timeLimitEnabled && !validTimeLimit) || !validStartingPoints} onClick={() => lobby.create(roomName, { ...settings, timeLimitSeconds: validTimeLimit ? timeLimitSeconds : M_LEAGUE_DEFAULTS.timeLimitSeconds }, modeForCapacity(selectedMode, capacity), capacity, selectedMode === "raise" ? raiseStake : undefined, roomVisibility === "private" ? { password: roomPassword, spectatorPasswordRequired } : undefined, roomVisibility === "public" ? { password: passwordRequired ? roomPassword : "", playerPasswordRequired, spectatorPasswordRequired } : undefined)}>
           <span>対局ルームを作成</span>
           <span aria-hidden="true">→</span>
         </button>

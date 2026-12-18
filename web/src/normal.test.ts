@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ComboGame } from "../../server/src/combo";
+import { ComboGame, type MatchState } from "../../server/src/combo";
 import { isWinningHand } from "../../server/src/hand";
 import { scoreHonki } from "../../server/src/honkiScore";
 import { Lobby, type Player, type Room } from "../../server/src/lobby";
@@ -11,7 +11,7 @@ import { M_LEAGUE_DEFAULTS } from "./tableSettings";
 
 const players: Player[] = ["a", "b", "c", "d"].map((id) => ({ id, name: id.toUpperCase() }));
 
-function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], kita = true, honki = false, deadTiles?: number[]): ComboGame {
+function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], kita = true, honki = false, deadTiles?: number[], match?: MatchState): ComboGame {
   const count = hands.length;
   const tiles = Array.from({ length: 136 }, (_, index) => Math.floor(index / 4))
     .filter((tile) => count === 4 || tile < 1 || tile > 7);
@@ -35,7 +35,16 @@ function gameWithHands(hands: number[][], drawn: number, draws: number[] = [], k
     [tiles[i], tiles[index]] = [tiles[index], tiles[i]];
   }
   return new ComboGame(players.slice(0, count), false, () => moves.shift()!, true, { kita }, undefined,
-    honki ? { round: 0, scores: [25000, 25000, 25000, 25000], revision: 0, openTanyao: true, ippatsuUradora: true } : undefined);
+    honki ? { round: 0, scores: Array(count).fill(match?.startingPoints ?? 25000), revision: 0, openTanyao: true, ippatsuUradora: true } : undefined,
+    undefined, match);
+}
+
+function matchState(count: number, matchLength: "east" | "half" = "half", round = 0): MatchState {
+  const scores = Object.fromEntries(players.slice(0, count).map((player) => [player.id, 25000]));
+  return {
+    matchLength, startingPoints: 25000, sanmaTsumoLoss: true, dealerTenpaiRepeat: false,
+    agariYame: false, bust: false, round, honba: 0, riichiPot: 0, scores,
+  };
 }
 
 function passCalls(game: ComboGame): void {
@@ -327,6 +336,28 @@ describe("honki mahjong", () => {
   });
 });
 
+describe("match setup", () => {
+  it.each([
+    ["three", 3, "game"],
+    ["four", 4, "game"],
+    ["combo", 2, "game"],
+    ["honki", 4, "game"],
+    ["stack", 3, "stack"],
+    ["raise", 3, "game"],
+    ["open", 4, "game"],
+  ] as const)("initializes match settings for %s", (mode, capacity, viewType) => {
+    const lobby = new Lobby();
+    players.slice(0, capacity).forEach((player) => lobby.register(player.id, player.name));
+    const settings = { ...M_LEAGUE_DEFAULTS, matchLength: "east" as const, startingPoints: 30000 };
+    expect(lobby.create("a", "match", "Match", settings, mode, capacity, mode === "raise" ? 1000 : undefined)).toBeUndefined();
+    players.slice(1, capacity).forEach((player) => lobby.join(player.id, "match"));
+    expect(lobby.start("a")).toBeUndefined();
+    const match = viewType === "stack" ? lobby.stackView("a")?.match : lobby.gameView("a")?.match;
+    expect(match).toMatchObject({ length: "east", round: 0 });
+    expect(match!.scores.every((score) => score === 30000)).toBe(true);
+  });
+});
+
 describe("normal mahjong", () => {
   it.each([[3, "three", 54], [4, "four", 69]] as const)(
     "starts a %i-player game, protects hands and pauses on disconnect",
@@ -529,6 +560,71 @@ describe("normal mahjong", () => {
     expect(isWinningHand([...noYakuHand, 13], 0)).toBe(true);
     expect(game.discard("a", view.seats[0].hand!.indexOf(13), view.revision, false)).toBeUndefined();
     expect(game.view("b", []).calls).toBeNull();
+  });
+
+  it.each([3, 4])("settles dealer tsumo payments and repeats the hand for %i players", (count) => {
+    const hand = [9, 10, 11, 12, 13, 14, 18, 19, 20, 24, 25, 26, 27];
+    const match = matchState(count, "east");
+    const game = gameWithHands([hand, ...Array.from({ length: count - 1 }, () => [])], 27, [], true, false, undefined, match);
+    expect(game.tsumo("a", 0, false)).toBeUndefined();
+    const view = game.view("a", []);
+    expect(view.match!.scores.reduce((sum, score, seat) => seat < count ? sum + score : sum, 0)).toBe(count * 25000);
+    expect(view.match!.scores[0]).toBeGreaterThan(25000);
+    expect(game.nextMatchState()).toMatchObject({ round: 0, honba: 1 });
+  });
+
+  it("applies three-player tsumo-loss settings while keeping total points conserved", () => {
+    const hand = [9, 10, 11, 12, 13, 14, 18, 19, 20, 24, 25, 26, 27];
+    const hands = [hand, [], []];
+    const withLossState = matchState(3, "east");
+    const withoutLossState = { ...matchState(3, "east"), sanmaTsumoLoss: false };
+    const withLoss = gameWithHands(hands, 27, [], true, false, undefined, withLossState);
+    const withoutLoss = gameWithHands(hands, 27, [], true, false, undefined, withoutLossState);
+    expect(withLoss.tsumo("a", 0, false)).toBeUndefined();
+    expect(withoutLoss.tsumo("a", 0, false)).toBeUndefined();
+    const lossScores = withLoss.view("a", []).match!.scores;
+    const noLossScores = withoutLoss.view("a", []).match!.scores;
+    expect(lossScores.slice(0, 3).reduce((sum, score) => sum + score, 0)).toBe(75000);
+    expect(noLossScores.slice(0, 3).reduce((sum, score) => sum + score, 0)).toBe(75000);
+    expect(noLossScores[0]).toBeGreaterThan(lossScores[0]);
+  });
+
+  it.each([
+    ["east", null],
+    ["half", 4],
+  ] as const)("ends or advances after East 4 in %s matches", (matchLength, nextRound) => {
+    const count = 4;
+    const match = matchState(count, matchLength, 3);
+    const game = gameWithHands(Array.from({ length: count }, () => []), 9, [], true, false, undefined, match);
+    let turns = 0;
+    while (!game.view("a", []).finished) {
+      const current = game.view("a", []);
+      const owner = players[current.turn].id;
+      const view = game.view(owner, []);
+      expect(game.discard(owner, view.seats[view.turn].hand!.length, view.revision, false)).toBeUndefined();
+      passCalls(game);
+      turns++;
+      expect(turns).toBeLessThan(80);
+    }
+    expect(game.nextMatchState()?.round ?? null).toBe(nextRound);
+    expect(game.view("a", []).match!.finished).toBe(matchLength === "east");
+  });
+
+  it("lets the host advance to the next hand with settled scores", () => {
+    const lobby = new Lobby();
+    players.forEach((player) => lobby.register(player.id, player.name));
+    const settings = { ...M_LEAGUE_DEFAULTS, matchLength: "east" as const };
+    lobby.create("a", "match", "Match", settings, "four", 4, undefined);
+    players.slice(1).forEach((player) => lobby.join(player.id, "match"));
+    expect(lobby.start("a")).toBeUndefined();
+    const hand = [9, 10, 11, 12, 13, 14, 18, 19, 20, 24, 25, 26, 27];
+    const game = gameWithHands([hand, [], [], []], 27, [], true, false, undefined, matchState(4, "east"));
+    lobby["games"].set("match", game);
+    expect(game.tsumo("a", 0, false)).toBeUndefined();
+    expect(lobby.nextHand("a", game.view("a", []).revision)).toBeUndefined();
+    const next = lobby.gameView("a")!;
+    expect(next.match).toMatchObject({ round: 0, honba: 1 });
+    expect(next.seats[0].player.id).toBe("a");
   });
 
 });

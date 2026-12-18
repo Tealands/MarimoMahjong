@@ -69,6 +69,7 @@ export type WinScore = {
   fu: number;
   points: number;
   payment?: number;
+  payments: number[];
   redDora: number;
   dora: number;
 };
@@ -174,6 +175,9 @@ export function scoreWinningHand(options: {
   ronFirstTurn: boolean;
   haitei: boolean;
   houtei: boolean;
+  honba?: number;
+  riichiSticks?: number;
+  sanmaTsumoLoss?: boolean;
 }): WinScore {
   const seatWind = options.seatWind ?? (options.isDealer ? 0 : 1);
   if (options.hand.length !== 13 - options.melds.length * 3 ||
@@ -207,6 +211,8 @@ export function scoreWinningHand(options: {
       tianhu: options.tsumoFirstTurn ? options.isDealer ? 1 : 2 : 0,
       baopai: options.indicators.map(tileCode),
       fubaopai: null,
+      changbang: options.honba ?? 0,
+      lizhibang: options.riichiSticks ?? 0,
     }));
 
   const tiles = [...options.hand, ...options.melds.flatMap((meld) => meld.tiles), options.winningTile];
@@ -236,6 +242,23 @@ export function scoreWinningHand(options: {
   }
 
   const dora = countDora(tiles, options.indicators);
+  const payments = [...(result?.fenpei ?? Array<number>(4).fill(0))] as number[];
+  if (options.kind === "tsumo" && options.seatCount === 3) {
+    const absentPayment = payments[3] ?? 0;
+    if (options.sanmaTsumoLoss ?? true) {
+      payments[seatWind] += absentPayment;
+    } else {
+      const payers = [0, 1, 2].filter((seat) => seat !== seatWind);
+      let remaining = -absentPayment;
+      for (let index = 0; index < payers.length; index++) {
+        const share = index === payers.length - 1
+          ? remaining
+          : Math.ceil(remaining / (payers.length - index) / 100) * 100;
+        payments[payers[index]] -= share;
+        remaining -= share;
+      }
+    }
+  }
   const han = hasYaku && result?.damanguan
     ? yaku.filter((item) => item.yakuman).reduce((sum, item) => sum + item.han, 0)
     : hasYaku
@@ -246,6 +269,7 @@ export function scoreWinningHand(options: {
     han,
     fu: hasYaku ? result?.fu ?? 0 : 0,
     points: hasYaku ? result?.defen ?? 0 : 0,
+    payments,
     redDora: doraHan(yaku, "赤ドラ") || redDora,
     dora,
   };

@@ -2,6 +2,12 @@
 .combo-switch { display: flex; flex-wrap: wrap; gap: 8px; }
 .combo-switch button { min-width: 90px; padding: 9px 14px; border: 1px solid #718a69; background: transparent; color: #d3e6c6; cursor: pointer; font-size: 12px; }
 .combo-switch button[aria-pressed="true"] { background: #a9c999; color: #182b1c; }
+.spectator-auto-follow { display: flex; align-items: center; gap: 6px; color: #d3e6c6; font-size: 12px; }
+.spectator-auto-follow input { accent-color: #a9c999; }
+.match-settings { display: flex; flex-wrap: wrap; gap: 12px 18px; margin-top: 16px; }
+.match-settings label { display: flex; align-items: center; gap: 8px; color: #aeb9b0; font-size: 12px; }
+.match-settings select, .match-settings input[type="number"] { max-width: 220px; padding: 8px; border: 1px solid #3b5146; background: #101b18; color: #f0eee3; }
+.match-settings .match-setting-check input { accent-color: #778f6a; }
 .spectator-tile { cursor: default; }
 .spectator-tile:hover { transform: none; box-shadow: 0 .35cqw 0 #b5b4a1, 0 .5cqw .7cqw #10251c88; }
 .combo-status { min-height: 36px; margin: 10px 0; color: #c5d9c2; font-size: 12px; line-height: 1.6; }

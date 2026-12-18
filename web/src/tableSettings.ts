@@ -6,7 +6,9 @@ export interface TableSettingDef {
 }
 
 export type ChatPermission = "send" | "view" | "none";
-export type BooleanSettingKey = Exclude<keyof TableSettings, "timeLimitSeconds" | "playerChat" | "spectatorChat">;
+export type MatchLength = "east" | "half";
+export type BooleanSettingKey = Exclude<keyof TableSettings,
+  "matchLength" | "startingPoints" | "timeLimitSeconds" | "playerChat" | "spectatorChat">;
 export const CHAT_MAX_LENGTH = 200;
 export const CHAT_PERMISSION_LABELS: Record<ChatPermission, string> = {
   send: "発言・閲覧可",
@@ -18,6 +20,8 @@ export function isChatPermission(value: string): value is ChatPermission {
 }
 
 export interface TableSettings {
+  matchLength: MatchLength;
+  startingPoints: number;
   redFives: boolean;
   openTanyao: boolean;
   atozuke: boolean;
@@ -27,6 +31,9 @@ export interface TableSettings {
   sanmaKitaNuki: boolean;
   openRiichi: boolean;
   openRiichiYakuman: boolean;
+  sanmaTsumoLoss: boolean;
+  dealerTenpaiRepeat: boolean;
+  agariYame: boolean;
   timeLimitEnabled: boolean;
   timeLimitSeconds: number;
   playerChat: ChatPermission;
@@ -35,6 +42,8 @@ export interface TableSettings {
 
 // 途中流局は選択できるよう初期設定で有効にする。
 export const M_LEAGUE_DEFAULTS: TableSettings = {
+  matchLength: "half",
+  startingPoints: 25000,
   redFives: true,
   openTanyao: true,
   atozuke: true,
@@ -44,6 +53,9 @@ export const M_LEAGUE_DEFAULTS: TableSettings = {
   sanmaKitaNuki: true,
   openRiichi: false,
   openRiichiYakuman: false,
+  sanmaTsumoLoss: true,
+  dealerTenpaiRepeat: true,
+  agariYame: false,
   timeLimitEnabled: false,
   timeLimitSeconds: 30,
   playerChat: "send",

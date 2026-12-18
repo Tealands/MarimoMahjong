@@ -33,6 +33,9 @@ export default function StackScreen({ room, player, stack, connected, error, onS
   const ownSeat = spectator ? (typeof stack.spectatorPerspective === "number" ? stack.spectatorPerspective : 0) : stack.players.findIndex((item) => item.player.id === player.id);
   const own = stack.players[ownSeat];
   const remaining = Math.max(0, Math.ceil((stack.deadline - now) / 1000));
+  const roundName = stack.match
+    ? `${winds[Math.floor(stack.match.round / stack.players.length) % 4]}${stack.match.round % stack.players.length + 1}局`
+    : null;
   const enabled = !spectator && connected && !stack.disconnected.length && stack.phase === "stacking" && !own?.ready &&
     (pending !== stack.revision || Boolean(error));
 
@@ -71,6 +74,7 @@ export default function StackScreen({ room, player, stack, connected, error, onS
         <div className="game-layout combo-layout">
           <section className="combo-controls">
             <div className="game-heading"><div><p className="eyebrow"><span /> STACK MAHJONG</p><h1>{room.name} <span>手積麻雀</span></h1></div></div>
+            {stack.match && <p className="combo-status">{roundName}・{stack.match.honba}本場（{stack.match.length === "east" ? "東風戦" : "半荘戦"}）</p>}
             {spectator && onSpectatorPerspective && <SpectatorControls names={stack.players.map(({ player: seated }) => seated.name)} perspective={stack.spectatorPerspective!} connected={connected} onChange={onSpectatorPerspective} />}
             <p className="combo-status" role="status">{!connected || stack.disconnected.length ? "接続が切れています。配牌は進みます。" :
               stack.phase === "dealing" ? "配牌中です。" : "配牌が完了しました。対局画面へ移行します。"}</p>
@@ -134,8 +138,9 @@ export default function StackScreen({ room, player, stack, connected, error, onS
             </div>}
             <div className="info-block">
               <div className="info-title"><span>参加者</span><span>PLAYERS</span></div>
-              {stack.players.map(({ player: seated }, index) => <div className={`score-row ${index === ownSeat ? "score-you" : ""}`} key={seated.id}>
-                <span className="score-wind">{winds[index]}</span><span>{seated.name}{!spectator && index === ownSeat ? "（あなた）" : ""}</span><span>{stack.handCounts[index]}枚</span>
+              {stack.players.map(({ player: seated }, index) =>               <div className={`score-row ${index === ownSeat ? "score-you" : ""}`} key={`${seated.id}-${index}`}>
+                <span className="score-wind">{winds[index]}</span><span>{seated.name}{!spectator && index === ownSeat ? "（あなた）" : ""}</span>
+                <span>{stack.match ? `${stack.match.scores[index].toLocaleString()}点・` : ""}{stack.handCounts[index]}枚</span>
               </div>)}
             </div>
             {stack.phase === "dealt" && room.hostId === player.id && <div className="info-block"><button className="create-button" type="button" disabled={!connected || stack.disconnected.length > 0} onClick={onEnd}>待機画面に戻る</button></div>}
@@ -154,6 +159,7 @@ export default function StackScreen({ room, player, stack, connected, error, onS
       </header>
       <section className="stack-content" aria-labelledby="stack-title">
         <h1 id="stack-title">{room.name}・山積み</h1>
+        {stack.match && <p className="combo-status">{roundName}・{stack.match.honba}本場（{stack.match.length === "east" ? "東風戦" : "半荘戦"}）</p>}
         {room.privateRoom && <PrivateRoomInfo privateRoom={room.privateRoom} />}
         {spectator && onSpectatorPerspective && <SpectatorControls names={stack.players.map(({ player: seated }) => seated.name)} perspective={stack.spectatorPerspective!} connected={connected} onChange={onSpectatorPerspective} />}
         <p role="status">{!connected || stack.disconnected.length ? "接続が切れています。復帰まで操作できません。制限時間は進みます。" :

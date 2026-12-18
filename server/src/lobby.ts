@@ -1,6 +1,6 @@
 import { getMode, type ModeId } from "../../web/src/modes";
 import { RAISE_STAKES } from "../../web/src/raise";
-import { ComboGame, type ComboView } from "./combo";
+import { ComboGame, type ComboView, type MatchState } from "./combo";
 import { StackGame, type StackView } from "./stack";
 import { BOT_NAMES, chooseBotAction, isBotKind, type BotAction, type BotKind } from "./bot";
 import { CHAT_MAX_LENGTH, type ChatPermission, type TableSettings } from "../../web/src/tableSettings";
@@ -43,7 +43,8 @@ export interface Room {
 const settingKeys = [
   "redFives", "openTanyao", "atozuke", "ippatsuUradora",
   "bust", "abortiveDraws", "sanmaKitaNuki",
-  "openRiichi", "openRiichiYakuman",
+  "openRiichi", "openRiichiYakuman", "sanmaTsumoLoss",
+  "dealerTenpaiRepeat", "agariYame",
   "timeLimitEnabled",
 ] as const;
 
@@ -56,8 +57,11 @@ function validSettings(value: unknown): value is TableSettings {
   const settings = value as Record<string, unknown>;
   const validChat = (permission: unknown): permission is ChatPermission =>
     permission === "send" || permission === "view" || permission === "none";
-  return Object.keys(settings).length === settingKeys.length + 3 &&
+  return Object.keys(settings).length === settingKeys.length + 5 &&
     settingKeys.every((key) => typeof settings[key] === "boolean") &&
+    (settings.matchLength === "east" || settings.matchLength === "half") &&
+    typeof settings.startingPoints === "number" && Number.isInteger(settings.startingPoints) &&
+    settings.startingPoints >= 10000 && settings.startingPoints <= 100000 && settings.startingPoints % 1000 === 0 &&
     typeof settings.timeLimitSeconds === "number" && Number.isInteger(settings.timeLimitSeconds) &&
     settings.timeLimitSeconds >= 1 && settings.timeLimitSeconds <= 300 &&
     validChat(settings.playerChat) && validChat(settings.spectatorChat);
@@ -69,6 +73,7 @@ export class Lobby {
   private readonly roomPasswords = new Map<string, string>();
   private readonly games = new Map<string, ComboGame>();
   private readonly stackGames = new Map<string, StackGame>();
+  private readonly matches = new Map<string, MatchState>();
   private readonly chats = new Map<string, ChatMessage[]>();
   private readonly disconnected = new Set<string>();
   private readonly disconnectedSpectators = new Set<string>();
@@ -304,6 +309,7 @@ export class Lobby {
     const hadGame = this.games.delete(room.id);
     const hadStack = this.stackGames.delete(room.id);
     if (hadGame || hadStack) {
+      this.matches.delete(room.id);
       room.playing = false;
       this.chats.delete(room.id);
       room.notice = "プレイヤーが退出したため、対局を終了しました。";
@@ -324,6 +330,7 @@ export class Lobby {
       }
       this.rooms.delete(room.id);
       this.roomPasswords.delete(room.id);
+      this.matches.delete(room.id);
     } else if (room.hostId === id) room.hostId = humans[0].id;
   }
 
@@ -384,20 +391,32 @@ export class Lobby {
     if (room.mode !== "combo" && room.mode !== "stack" && room.mode !== "three" && room.mode !== "four" && room.mode !== "raise" && room.mode !== "open" && room.mode !== "honki") return "このモードの対局はまだ実装されていません。";
     if (this.games.has(room.id) || this.stackGames.has(room.id)) return "対局は既に開始しています。";
     if (room.players.length !== room.capacity) return "プレイヤーが揃うまでお待ちください。";
+    const scores: Record<string, number> = {};
+    for (const player of room.players) scores[player.id] = room.settings.startingPoints;
+    const match: MatchState = {
+      matchLength: room.settings.matchLength,
+      startingPoints: room.settings.startingPoints,
+      sanmaTsumoLoss: room.settings.sanmaTsumoLoss,
+      dealerTenpaiRepeat: room.settings.dealerTenpaiRepeat,
+      agariYame: room.settings.agariYame,
+      bust: room.settings.bust,
+      round: 0,
+      honba: 0,
+      riichiPot: 0,
+      scores,
+    };
+    this.matches.set(room.id, match);
     if (room.mode === "stack") this.stackGames.set(room.id, new StackGame([...room.players], room.settings.redFives));
-    else this.games.set(room.id, new ComboGame([...room.players], room.settings.redFives, undefined, room.settings.abortiveDraws,
-      room.mode === "combo"
-        ? undefined
-        : {
-            kita: room.settings.sanmaKitaNuki,
-            openTanyao: room.settings.openTanyao,
-            ...(room.mode === "raise" ? { raiseStake: room.raiseStake } : {}),
-            ...(room.mode === "open" ? { open: true } : {}),
-          }, { openRiichi: room.settings.openRiichi, openRiichiYakuman: room.settings.openRiichiYakuman },
-      room.mode === "honki" ? {
-        round: 0, scores: [25000, 25000, 25000, 25000], revision: 0,
-        openTanyao: room.settings.openTanyao, ippatsuUradora: room.settings.ippatsuUradora,
-      } : undefined));
+    else {
+      const honki = room.mode === "honki" ? {
+        round: 0,
+        scores: room.players.map((player) => match.scores[player.id]),
+        revision: 0,
+        openTanyao: room.settings.openTanyao,
+        ippatsuUradora: room.settings.ippatsuUradora,
+      } : undefined;
+      this.games.set(room.id, this.createMatchGame(room, [...room.players], match, honki));
+    }
     room.playing = true;
     this.chats.set(room.id, []);
     delete room.notice;
@@ -542,9 +561,19 @@ export class Lobby {
     if (!room || !game) return null;
     const perspective = this.spectatorPerspectives.get(id);
     const seat = perspective === "all" ? 0 : perspective;
-    const viewedPlayer = seat === undefined ? id : room.players[seat].id;
+    const viewedPlayer = seat === undefined ? id : game.playerAt(seat).id;
     const view = game.view(viewedPlayer, room.players.filter((player) => this.disconnected.has(player.id)).map((player) => player.id), perspective === "all");
     view.spectatorPerspective = perspective ?? null;
+    const match = this.matches.get(room.id);
+    if (match) view.match = {
+      length: match.matchLength,
+      round: match.round,
+      honba: match.honba,
+      riichiPot: match.riichiPot,
+      scores: view.players.map(({ player }) => match.scores[player.id] ?? match.startingPoints),
+      finished: false,
+      canContinue: false,
+    };
     return view;
   }
 
@@ -561,22 +590,73 @@ export class Lobby {
     const view = stack.view(room.players[0].id, []);
     if (view.phase !== "dealt") return;
     const data = stack.gameData();
-    this.games.set(room.id, new ComboGame(
-      [...room.players],
-      room.settings.redFives,
-      undefined,
-      room.settings.abortiveDraws,
-      { kita: false },
+    const match = this.matches.get(room.id);
+    if (!match) throw new Error("Match state not found for stack game");
+    this.games.set(room.id, this.createMatchGame(room, [...room.players], match, undefined, data));
+  }
+
+  private createMatchGame(
+    room: Room,
+    players: Player[],
+    match: MatchState,
+    honki?: { round: number; scores: number[]; revision: number; openTanyao: boolean; ippatsuUradora: boolean },
+    stacked?: { hands: number[][]; liveWall: number[]; deadWall: number[] },
+    seatPlayers?: Player[],
+  ): ComboGame {
+    const normal = room.mode === "combo" ? undefined : {
+      kita: room.mode === "stack" || room.mode === "honki" ? false : room.settings.sanmaKitaNuki,
+      openTanyao: room.settings.openTanyao,
+      ...(room.mode === "raise" ? { raiseStake: room.raiseStake } : {}),
+      ...(room.mode === "open" ? { open: true } : {}),
+    };
+    return new ComboGame(players, room.settings.redFives, undefined, room.settings.abortiveDraws, normal,
       { openRiichi: room.settings.openRiichi, openRiichiYakuman: room.settings.openRiichiYakuman },
-      undefined,
-      data,
-    ));
+      honki, stacked, match, seatPlayers);
+  }
+
+  nextHand(id: string, revision: unknown): string | undefined {
+    const room = this.findRoom(id);
+    const game = room && this.games.get(room.id);
+    if (!room || !game) return "対局が見つかりません。";
+    if (room.hostId !== id) return "次の局を開始できるのはホストだけです。";
+    if (this.isPaused(room)) return "プレイヤーの復帰を待っています。";
+    const view = game.view(id, []);
+    if (revision !== view.revision) return "対局状態が更新されています。";
+    const nextMatch = game.nextMatchState();
+    if (!view.finished || !nextMatch) return "次の局を開始できません。";
+    const currentMatch = this.matches.get(room.id);
+    if (!currentMatch) return "対局設定が見つかりません。";
+    let seatPlayers = view.seats.map((seat) => seat.player);
+    const dealerContinues = nextMatch.round === currentMatch.round;
+    if (!dealerContinues) seatPlayers.push(seatPlayers.shift()!);
+    this.matches.set(room.id, nextMatch);
+    this.timers.delete(room.id);
+    if (room.mode === "stack") {
+      this.games.delete(room.id);
+      this.stackGames.set(room.id, new StackGame(seatPlayers, room.settings.redFives));
+      return;
+    }
+    let honki: { round: number; scores: number[]; revision: number; openTanyao: boolean; ippatsuUradora: boolean } | undefined;
+    if (room.mode === "honki" && view.honki) {
+      const scores = [...view.honki.scores];
+      if (!dealerContinues) scores.push(scores.shift()!);
+      honki = {
+        round: nextMatch.round,
+        scores,
+        revision: view.revision + 1,
+        openTanyao: room.settings.openTanyao,
+        ippatsuUradora: room.settings.ippatsuUradora,
+      };
+    }
+    this.games.set(room.id, this.createMatchGame(room, room.mode === "combo" ? [...room.players] : seatPlayers,
+      nextMatch, honki, undefined, room.mode === "combo" ? seatPlayers : undefined));
   }
 
   continueHonki(id: string, revision: unknown): string | undefined {
     const room = this.findRoom(id);
     const game = room && this.games.get(room.id);
     if (!room || !game || room.mode !== "honki") return "漢気麻雀の対局が見つかりません。";
+    if (game.view(id, []).match) return this.nextHand(id, revision);
     if (room.hostId !== id) return "次の局を開始できるのはホストだけです。";
     if (this.isPaused(room)) return "プレイヤーの復帰を待っています。";
     const view = game.view(id, []);
@@ -621,6 +701,7 @@ export class Lobby {
     if (game && !game.view(id, []).finished || stack && stack.view(id, []).phase !== "dealt") return "対局はまだ終了していません。";
     this.games.delete(room.id);
     this.stackGames.delete(room.id);
+    this.matches.delete(room.id);
     room.playing = false;
     this.chats.delete(room.id);
     room.notice = "対局が終了しました。";

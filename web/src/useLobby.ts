@@ -161,5 +161,6 @@ export function useLobby() {
     revealOpenTile: (index: number, revision: number) => send({ type: "revealOpenTile", index, revision }),
     end: () => send({ type: "end" }),
     continueHonki: (revision: number) => send({ type: "continueHonki", revision }),
+    nextHand: (revision: number) => send({ type: "nextHand", revision }),
   };
 }

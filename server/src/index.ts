@@ -180,6 +180,9 @@ export class LobbyServer implements DurableObject {
         case "continueHonki":
           error = id ? this.lobby.continueHonki(id, data.revision) : "先に名前を登録してください。";
           break;
+        case "nextHand":
+          error = id ? this.lobby.nextHand(id, data.revision) : "先に名前を登録してください。";
+          break;
         default:
           error = "不明な操作です。";
       }
@@ -189,7 +192,7 @@ export class LobbyServer implements DurableObject {
         if (timedOut) this.broadcast();
       }
       else {
-        if (id && ["start", "end", "continueHonki", "discard", "call", "kan", "kita", "tsumo", "revealOpenTile", "stackConfirm"].includes(String(data.type))) {
+        if (id && ["start", "end", "continueHonki", "nextHand", "discard", "call", "kan", "kita", "tsumo", "revealOpenTile", "stackConfirm"].includes(String(data.type))) {
           const room = this.lobby.snapshot().find((item) => item.players.some((player) => player.id === id));
           if (room) this.blockedBots.delete(room.id);
         }

@@ -18,7 +18,7 @@ const actionKeys: Record<string, Action["kind"] | undefined> = {
   KeyU: "riichi", KeyI: "pon", KeyO: "chi", KeyP: "kan", KeyJ: "ron", KeyK: "tsumo", KeyN: "pass", KeyL: "kita",
 };
 
-export default function ComboScreen({ room, player, game, connected, error, isMobile = false, onSpectatorPerspective, onDiscard, onCall, onKan, onKita, onTsumo, onAbortNineTerminals, onRevealOpenTile, onLeave, onEnd, onContinueHonki }: {
+export default function ComboScreen({ room, player, game, connected, error, isMobile = false, onSpectatorPerspective, onDiscard, onCall, onKan, onKita, onTsumo, onAbortNineTerminals, onRevealOpenTile, onLeave, onEnd, onContinueHonki, onNextHand }: {
   room: Room;
   player: Player;
   game: ComboView;
@@ -36,6 +36,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
   onLeave: () => void;
   onEnd: () => void;
   onContinueHonki?: (revision: number) => void;
+  onNextHand?: (revision: number) => void;
 }) {
   const [playerSelectedSeat, setSelectedSeat] = useState(() =>
     game.seats[game.turn].player.id === player.id
@@ -48,6 +49,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
   const [declaring, setDeclaring] = useState<{ seat: number; revision: number; open: boolean } | null>(null);
   const [now, setNow] = useState(Date.now);
   const [clockOffset, setClockOffset] = useState(() => game.timeLimit ? game.timeLimit.serverNow - Date.now() : 0);
+  const [autoFollowTurn, setAutoFollowTurn] = useState(true);
   const spectator = game.spectatorPerspective !== null;
   const selectedSeat = spectator ? (game.spectatorPerspective === "all" ? 0 : game.spectatorPerspective!) : playerSelectedSeat;
   const paused = !connected || game.pausedForDisconnect;
@@ -59,8 +61,8 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
   const canAct = !spectator && !game.finished && !paused && (pendingRevision !== game.revision || Boolean(error));
   const declaringRiichi = declaring?.seat === selectedSeat && declaring.revision === game.revision;
   const currentAction = selectedAction?.seat === selectedSeat && selectedAction.revision === game.revision ? selectedAction : null;
-  const normal = room.mode === "three" || room.mode === "four" || room.mode === "raise" || room.mode === "open" || room.mode === "honki";
-  const modeName = room.mode === "three" ? "三人麻雀" : room.mode === "raise" ? "レイズ麻雀" : room.mode === "open" ? "オープン麻雀" : room.mode === "honki" ? "漢気麻雀" : room.mode === "four" ? "四人麻雀" : "コンビ麻雀";
+  const normal = room.mode === "three" || room.mode === "four" || room.mode === "raise" || room.mode === "open" || room.mode === "honki" || room.mode === "stack";
+  const modeName = room.mode === "three" ? "三人麻雀" : room.mode === "raise" ? "レイズ麻雀" : room.mode === "open" ? "オープン麻雀" : room.mode === "honki" ? "漢気麻雀" : room.mode === "stack" ? "手積麻雀" : room.mode === "four" ? "四人麻雀" : "コンビ麻雀";
   const boardPositions = game.seats.length === 3 ? (["bottom", "right", "left"] as const) : positions;
 
   useEffect(() => {
@@ -69,6 +71,12 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
       if (game.calls.options.length === 1) setSelectedSeat(game.calls.options[0].seat);
     } else if (active.player.id === player.id) setSelectedSeat(game.turn);
   }, [game.revision, game.turn, game.finished, game.calls, active.player.id, player.id, spectator]);
+
+  useEffect(() => {
+    if (!autoFollowTurn || !spectator || game.spectatorPerspective === "all" || game.finished ||
+      game.spectatorPerspective === game.turn) return;
+    onSpectatorPerspective?.(game.turn);
+  }, [autoFollowTurn, game.finished, game.spectatorPerspective, game.turn, onSpectatorPerspective, spectator]);
 
   useEffect(() => {
     setSelectedTile(null);
@@ -224,7 +232,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
               <h1 id="combo-title">{room.name} <span>{modeName}</span></h1>
             </div>
           </div>
-          {spectator && onSpectatorPerspective && <SpectatorControls names={game.seats.map((seat) => seat.player.name)} perspective={game.spectatorPerspective!} connected={connected} onChange={onSpectatorPerspective} />}
+          {spectator && onSpectatorPerspective && <SpectatorControls names={game.seats.map((seat) => seat.player.name)} perspective={game.spectatorPerspective!} connected={connected} onChange={onSpectatorPerspective} autoFollowTurn={autoFollowTurn} onAutoFollowTurnChange={setAutoFollowTurn} />}
           {ownSeats.length > 1 && <div className="combo-switch" role="group" aria-label="操作する席">
             {ownSeats.map((index) => (
               <button key={index} type="button" aria-pressed={selectedSeat === index} onClick={() => setSelectedSeat(index)}>
@@ -386,7 +394,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
               ))}
             </div>
           </div>
-          <div className="board-caption"><span><i /> {normal ? "MAHJONG" : "COMBO GAME"}</span><span>{spectator ? "観戦中" : isMobile ? "同じ牌を２回タップして捨てます" : <>1〜¥・[で牌、U/I/O/P・J/K{room.mode === "three" ? "/L" : ""}で操作を選択しEnterで決定</>}</span></div>
+          <div className="board-caption"><span><i /> {normal ? "MAHJONG" : "COMBO GAME"}</span><span>{spectator ? "観戦中" : isMobile ? "同じ牌を２回タップして捨てます" : <>1〜¥・[で牌、U/I/O/P・J/K{room.mode === "three" || (room.mode === "stack" && room.capacity === 3) ? "/L" : ""}で操作を選択しEnterで決定</>}</span></div>
           {game.abortiveDraw && (
             <section className="combo-result" aria-label="流局結果">
               <div className="info-title"><span>流局</span><span>RESULT</span></div>
@@ -461,7 +469,12 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
           <div className="info-block">
             <div className="info-title"><span>ドラ表示牌</span><span>DORA INDICATORS</span></div>
             {game.honki && <p className="combo-remaining">{winds[Math.floor(game.honki.round / 4) % 4]}{game.honki.round % 4 + 1}局</p>}
+            {game.match && <p className="combo-remaining">
+              {winds[Math.floor(game.match.round / game.seats.length) % 4]}{game.match.round % game.seats.length + 1}局・{game.match.honba}本場
+              {game.match.length === "east" ? "（東風戦）" : "（半荘戦）"}
+            </p>}
             {game.honki && game.honki.riichiPot > 0 && <p className="combo-remaining">リーチ供託 {game.honki.riichiPot.toLocaleString()}点</p>}
+            {game.match && game.match.riichiPot > 0 && <p className="combo-remaining">リーチ供託 {game.match.riichiPot.toLocaleString()}点</p>}
             <div className="combo-indicators" aria-label="ドラ表示牌">
               {game.doraIndicators.map((tile, index) => (
                 <span className="game-tile combo-indicator-tile" role="img" aria-label={tileData(tile).label} key={index}><TileFace tile={tileData(tile)} /></span>
@@ -492,12 +505,14 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
             {game.seats.map((seat, index) => (
               <div className={`score-row ${seat.player.id === player.id ? "score-you" : ""}`} key={index}>
                 <span className="score-wind">{winds[index]}</span><span>{seat.player.name}{seat.player.id === player.id ? "（あなた）" : ""}</span>
-                <span>{game.honki ? `${game.honki.scores[index].toLocaleString()}点 ` : ""}{seat.riichi ? "リーチ" : !game.finished && game.turn === index ? "手番" : ""}{seat.kita > 0 ? ` 北抜き ${seat.kita}枚` : ""}</span>
+                <span>{game.honki ? `${game.honki.scores[index].toLocaleString()}点 ` : game.match ? `${game.match.scores[index].toLocaleString()}点 ` : ""}{seat.riichi ? "リーチ" : !game.finished && game.turn === index ? "手番" : ""}{seat.kita > 0 ? ` 北抜き ${seat.kita}枚` : ""}</span>
               </div>
             ))}
           </div>
           {game.finished && room.hostId === player.id && <div className="info-block">
-            {game.honki && game.honki.chombo.length > 0 && <button className="create-button" type="button" disabled={paused} onClick={() => onContinueHonki?.(game.revision)}>次の局を開始</button>}
+            {game.match?.canContinue && <button className="create-button" type="button" disabled={paused || !onNextHand} onClick={() => onNextHand?.(game.revision)}>次の局を開始</button>}
+            {!game.match && game.honki && game.honki.chombo.length > 0 && <button className="create-button" type="button" disabled={paused} onClick={() => onContinueHonki?.(game.revision)}>次の局を開始</button>}
+            {game.match?.finished && <p className="combo-status">対局終了。最終持ち点を確認してください。</p>}
             <button className="create-button" type="button" disabled={paused} onClick={onEnd}>待機画面に戻る</button>
           </div>}
           {game.finished && room.hostId !== player.id && <p className="preview-notice">ホストが待機画面に戻るまでお待ちください。</p>}

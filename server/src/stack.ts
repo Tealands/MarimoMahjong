@@ -1,7 +1,9 @@
 import { RED_FIVES, tileType } from "./hand";
 import type { Player } from "./lobby";
+import type { MatchView } from "./combo";
 
 export interface StackView {
+  match: MatchView | null;
   spectatorPerspective: number | "all" | null;
   phase: "stacking" | "dealing" | "dealt";
   deadline: number;
@@ -141,6 +143,12 @@ export class StackGame {
     if (this.ready.every(Boolean)) this.startDealing(this.now());
   }
 
+  playerAt(seat: number): Player {
+    const player = this.players[seat];
+    if (!player) throw new Error("Seat is not in this stack game");
+    return player;
+  }
+
   view(playerId: string, disconnected: string[], revealAll = false): StackView {
     this.advance();
     const seat = this.players.findIndex((player) => player.id === playerId);
@@ -150,6 +158,7 @@ export class StackGame {
       phase: this.phase,
       deadline: this.deadline,
       columns: this.walls[seat].length / 2,
+      match: null,
       players: this.players.map((player, index) => ({ player, ready: this.ready[index] || this.phase !== "stacking" })),
       tiles: this.phase === "stacking" && !revealAll ? [...this.walls[seat]] : [],
       dice: this.dice ? [...this.dice] : null,

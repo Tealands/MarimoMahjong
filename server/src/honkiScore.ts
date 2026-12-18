@@ -103,6 +103,7 @@ export function scoreHonki(input: {
   return {
     score: {
       yaku, han, fu: result.fu ?? 0, points,
+      payments: [...payments],
       redDora: yaku.find((item) => item.name === "赤ドラ")?.han ?? 0,
       dora: yaku.find((item) => item.name === "ドラ")?.han ?? 0,
     },

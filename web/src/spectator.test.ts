@@ -198,4 +198,40 @@ describe("spectators", () => {
     expect(onDiscard).not.toHaveBeenCalled();
     act(() => { renderer.unmount(); });
   });
+
+  it("auto-follows the current turn unless disabled or showing all hands", () => {
+    const lobby = setup();
+    lobby.join("watcher", "room", "spectator");
+    lobby.start("p0");
+    vi.stubGlobal("window", new EventTarget());
+    const room = lobby.snapshot()[0];
+    const game = lobby.gameView("watcher")!;
+    const onSpectatorPerspective = vi.fn();
+    const props = {
+      room, player: room.spectators[0], game, connected: true, error: "",
+      onSpectatorPerspective, onDiscard: vi.fn(), onCall: vi.fn(), onKan: vi.fn(), onKita: vi.fn(), onTsumo: vi.fn(),
+      onAbortNineTerminals: vi.fn(), onLeave: vi.fn(), onEnd: vi.fn(),
+    };
+    let renderer!: ReactTestRenderer;
+    act(() => { renderer = create(createElement(ComboScreen, props)); });
+    const toggle = () => renderer.root.findByType("input");
+    expect(toggle().props.checked).toBe(true);
+
+    const firstTurn = (game.turn + 1) % game.seats.length;
+    act(() => { renderer.update(createElement(ComboScreen, { ...props, game: { ...game, turn: firstTurn } })); });
+    expect(onSpectatorPerspective).toHaveBeenCalledWith(firstTurn);
+
+    act(() => { toggle().props.onChange({ target: { checked: false } }); });
+    expect(toggle().props.checked).toBe(false);
+    const secondTurn = (firstTurn + 1) % game.seats.length;
+    act(() => { renderer.update(createElement(ComboScreen, { ...props, game: { ...game, turn: secondTurn } })); });
+    expect(onSpectatorPerspective).not.toHaveBeenCalledWith(secondTurn);
+
+    act(() => { toggle().props.onChange({ target: { checked: true } }); });
+    expect(onSpectatorPerspective).toHaveBeenCalledWith(secondTurn);
+    const allHandsGame = { ...game, turn: (secondTurn + 1) % game.seats.length, spectatorPerspective: "all" as const };
+    act(() => { renderer.update(createElement(ComboScreen, { ...props, game: allHandsGame })); });
+    expect(onSpectatorPerspective).not.toHaveBeenCalledWith(allHandsGame.turn);
+    act(() => { renderer.unmount(); });
+  });
 });

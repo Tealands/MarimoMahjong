@@ -1,6 +1,7 @@
 import type { Player } from "./lobby";
 import { RED_FIVES, hasWinningYaku, isThirteenOrphans, isWinningHand, scoreWinningHand, tileType, waitingTiles, type WinScore } from "./hand";
 import { scoreHonki, type HonkiScore } from "./honkiScore";
+import type { MatchLength, TableSettings } from "../../web/src/tableSettings";
 export { RED_FIVES, tileType } from "./hand";
 const FIVE_TYPES = [4, 13, 22] as const;
 
@@ -11,6 +12,7 @@ function sortTiles(a: number, b: number): number {
 type CallKind = "chi" | "pon" | "kan";
 type Meld = { kind: CallKind | "ankan" | "kakan"; tiles: number[]; from: number | null; calledIndex: number | null };
 type Seat = {
+  player: Player;
   playerId: string;
   hand: number[];
   drawn: number | null;
@@ -36,6 +38,22 @@ type PendingCalls = {
 };
 type SelfKan = { kind: "ankan" | "kakan"; tile: number };
 type AbortiveDraw = { reason: "nineTerminals" | "fourRiichi" | "fourWinds" | "fourKans"; seat: number | null };
+export type MatchState = Pick<TableSettings,
+  "matchLength" | "startingPoints" | "sanmaTsumoLoss" | "dealerTenpaiRepeat" | "agariYame" | "bust"> & {
+  round: number;
+  honba: number;
+  riichiPot: number;
+  scores: Record<string, number>;
+};
+export type MatchView = {
+  length: MatchLength;
+  round: number;
+  honba: number;
+  riichiPot: number;
+  scores: number[];
+  finished: boolean;
+  canContinue: boolean;
+};
 
 function compareCalls(a: [number, CallOption], b: [number, CallOption], from: number, seatCount: number): number {
   const priority = (choice: CallOption) => choice.kind === "ron" ? 0 : choice.kind === "chi" ? 2 : 1;
@@ -101,6 +119,7 @@ export interface ComboView {
     chomboTile: number | null;
     uraIndicators: number[];
   } | null;
+  match: MatchView | null;
 }
 
 function randomBelow(limit: number): number {
@@ -135,7 +154,7 @@ export class ComboGame {
   private replacementDraw = false;
 
   constructor(
-    private readonly players: Player[],
+    players: Player[],
     redFives: boolean,
     randomIndex = randomBelow,
     private readonly abortiveDraws = false,
@@ -143,11 +162,16 @@ export class ComboGame {
     private readonly options: { openRiichi: boolean; openRiichiYakuman: boolean } = { openRiichi: false, openRiichiYakuman: false },
     honki?: { round: number; scores: number[]; revision: number; openTanyao: boolean; ippatsuUradora: boolean },
     stacked?: { hands: number[][]; liveWall: number[]; deadWall: number[] },
+    private readonly match?: MatchState,
+    seatPlayers?: Player[],
   ) {
     if (normal ? players.length !== 3 && players.length !== 4 : players.length !== 2) {
       throw new Error("Invalid player count");
     }
     if (honki && (!normal || players.length !== 4 || honki.scores.length !== 4)) throw new Error("Invalid honki game");
+    if (seatPlayers && (normal || seatPlayers.length !== 4 || seatPlayers.some((player) => !players.some(({ id }) => id === player.id)))) {
+      throw new Error("Invalid seat assignments");
+    }
     this.honki = honki ? { round: honki.round, scores: [...honki.scores], deposits: [0, 0, 0, 0], chombo: [], chomboTile: null } : null;
     this.honkiSettings = honki ? { openTanyao: honki.openTanyao, ippatsuUradora: honki.ippatsuUradora } : null;
     if (honki) this.revision = honki.revision;
@@ -155,6 +179,7 @@ export class ComboGame {
       this.wall = [...stacked.liveWall].reverse();
       this.deadWall = [...stacked.deadWall];
       this.seats = players.map((player, seat) => ({
+        player,
         playerId: player.id,
         hand: [...stacked.hands[seat]].sort(sortTiles),
         drawn: null,
@@ -187,7 +212,8 @@ export class ComboGame {
         [this.wall[i], this.wall[j]] = [this.wall[j], this.wall[i]];
       }
       this.deadWall = this.wall.splice(0, 14);
-      this.seats = (normal ? players : [players[0], players[0], players[1], players[1]]).map((player) => ({
+      this.seats = (normal ? players : seatPlayers ?? [players[0], players[0], players[1], players[1]]).map((player) => ({
+        player,
         playerId: player.id,
         hand: this.wall.splice(-13).sort(sortTiles),
         drawn: null,
@@ -245,7 +271,13 @@ export class ComboGame {
         this.honki.scores[this.turn] -= 1000;
         this.honki.deposits[this.turn] += 1000;
       }
-      if (this.normal?.raiseStake) this.raisePot += this.normal.raiseStake;
+      if (this.normal?.raiseStake) {
+        this.raisePot += this.normal.raiseStake;
+        this.changeMatchScore(seat.playerId, -this.normal.raiseStake);
+      } else if (this.match && !this.honki) {
+        this.changeMatchScore(seat.playerId, -1000);
+        this.match.riichiPot++;
+      }
     }
     this.revision++;
     this.event = { type: "discard", drawn: false };
@@ -362,11 +394,14 @@ export class ComboGame {
         this.revision++;
         return;
       }
-      this.applyHonkiWin(this.turn, score);
+      this.applyHonkiWin(this.turn, score, "tsumo");
       this.awardHonkiDeposits(this.turn);
     }
     this.result = { kind: "tsumo", winners: [this.turn], from: null, tile: seat.drawn };
-    if (!this.honki) this.scoreWin(this.turn, "tsumo", seat.drawn);
+    if (!this.honki) {
+      this.scoreWin(this.turn, "tsumo", seat.drawn);
+      if (this.match && !this.normal?.raiseStake) this.match.riichiPot = 0;
+    }
     this.captureRaiseResult();
     this.finished = true;
     this.revision++;
@@ -470,7 +505,7 @@ export class ComboGame {
         const own = seat.playerId === playerId;
         const revealed = revealAll || own || Boolean(this.result?.winners.includes(index)) || this.abortiveDraw?.seat === index || Boolean(this.honki?.chombo.includes(index));
         return {
-          player: this.normal ? this.players[index] : this.players[index < 2 ? 0 : 1],
+          player: seat.player,
           hand: revealed ? [...seat.hand] : null,
           drawn: revealed ? seat.drawn : null,
           handCount: seat.hand.length,
@@ -539,7 +574,59 @@ export class ComboGame {
         uraIndicators: this.finished && (this.honki.chombo.length > 0 || this.result?.winners.some((index) => this.seats[index].riichi)) && this.honkiSettings!.ippatsuUradora
           ? this.uraIndicators() : [],
       } : null,
+      match: this.match ? {
+        length: this.match.matchLength,
+        round: this.match.round,
+        honba: this.match.honba,
+        riichiPot: this.match.riichiPot,
+        scores: this.seats.map((seat, index) => this.honki?.scores[index] ?? this.match!.scores[seat.playerId] ?? this.match!.startingPoints),
+        finished: this.matchOver(),
+        canContinue: this.nextMatchState() !== null,
+      } : null,
     };
+  }
+
+  nextMatchState(): MatchState | null {
+    if (!this.match || !this.finished) return null;
+    const dealerContinues = this.dealerContinues();
+    const nextRound = this.match.round + (dealerContinues ? 0 : 1);
+    const maxRounds = this.seats.length * (this.match.matchLength === "east" ? 1 : 2);
+    const scores = { ...this.match.scores };
+    if (this.honki) this.seats.forEach((seat, index) => { scores[seat.playerId] = this.honki!.scores[index]; });
+    const currentScores = this.honki ? [...this.honki.scores] : this.seats.map((seat) => scores[seat.playerId] ?? this.match!.startingPoints);
+    const broke = this.match.bust && currentScores.some((score) => score < 0);
+    const isFinalHand = this.match.round >= maxRounds - 1;
+    const dealerScore = currentScores[0];
+    const dealerWon = Boolean(this.result?.winners.includes(0));
+    const agariYame = this.match.agariYame && isFinalHand && dealerWon &&
+      dealerScore > Math.max(...currentScores.slice(1));
+    if (broke || agariYame || nextRound >= maxRounds) return null;
+    return {
+      ...this.match,
+      round: nextRound,
+      honba: this.honki?.chombo.length
+        ? dealerContinues ? this.match.honba : 0
+        : dealerContinues ? this.match.honba + 1 : 0,
+      scores,
+    };
+  }
+
+  private matchOver(): boolean {
+    return this.match !== undefined && this.finished && this.nextMatchState() === null;
+  }
+
+  private dealerContinues(): boolean {
+    if (this.honki?.chombo.length) return !this.honki.chombo.includes(0);
+    if (this.abortiveDraw) return true;
+    if (this.result) return this.result.winners.includes(0);
+    if (!this.finished) return false;
+    return Boolean(this.match?.dealerTenpaiRepeat && this.isTenpai(0));
+  }
+
+  private isTenpai(seatIndex: number): boolean {
+    const seat = this.seats[seatIndex];
+    const hand = [...seat.hand, ...(seat.drawn === null ? [] : [seat.drawn])];
+    return waitingTiles(hand, seat.melds.map((meld) => meld.tiles)).length > 0;
   }
 
   private callOptions(seatIndex: number, discarded: number, canChi: boolean): CallOption[] {
@@ -616,7 +703,7 @@ export class ComboGame {
         winners = valid.map((entry) => entry.seat);
         for (const entry of valid) {
           this.scoring.set(entry.seat, entry.result.score);
-          this.applyHonkiWin(entry.seat, entry.result);
+          this.applyHonkiWin(entry.seat, entry.result, "ron", pending.from);
         }
       }
       const from = this.seats[pending.from];
@@ -642,8 +729,11 @@ export class ComboGame {
         }
       }
       this.result = { kind: "ron", winners, from: pending.from, tile: pending.tile };
-      if (!this.honki) for (const seatIndex of winners) {
-        this.scoreWin(seatIndex, "ron", pending.tile, pending.from, Boolean(pending.kan));
+      if (!this.honki) {
+        winners.forEach((seatIndex, index) => {
+          this.scoreWin(seatIndex, "ron", pending.tile, pending.from, Boolean(pending.kan), index === 0);
+        });
+        if (this.match && !this.normal?.raiseStake) this.match.riichiPot = 0;
       }
       else this.awardHonkiDeposits(winners[0]);
       this.captureRaiseResult();
@@ -729,7 +819,33 @@ export class ComboGame {
       this.nextDraw();
       if (this.event?.type === "discard") this.event.drawn = true;
       else this.event = { type: "draw", drawn: true };
-    } else this.finished = true;
+    } else {
+      this.settleExhaustiveDraw();
+      this.finished = true;
+    }
+  }
+
+  private settleExhaustiveDraw(): void {
+    if (!this.match || this.abortiveDraw) return;
+    const tenpai = this.seats.flatMap((_, index) => this.isTenpai(index) ? [index] : []);
+    const noten = this.seats.flatMap((_, index) => tenpai.includes(index) ? [] : [index]);
+    if (!tenpai.length || !noten.length) return;
+    const notenPool = this.seats.length === 3 ? 2000 : 3000;
+    const notenPayment = Math.floor(notenPool / noten.length / 100) * 100;
+    const tenpaiPool = notenPayment * noten.length;
+    const tenpaiPayment = Math.floor(tenpaiPool / tenpai.length / 100) * 100;
+    noten.forEach((index) => this.changeMatchScore(this.seats[index].playerId, -notenPayment));
+    tenpai.forEach((index) => {
+      const payment = tenpaiPayment + (index === tenpai[0] ? tenpaiPool - tenpaiPayment * tenpai.length : 0);
+      this.changeMatchScore(this.seats[index].playerId, payment);
+      if (this.honki) this.honki.scores[index] += payment;
+    });
+    if (this.honki) noten.forEach((index) => { this.honki!.scores[index] -= notenPayment; });
+  }
+
+  private changeMatchScore(playerId: string, change: number): void {
+    if (!this.match) return;
+    this.match.scores[playerId] = (this.match.scores[playerId] ?? this.match.startingPoints) + change;
   }
 
   private setOpenPendingAfterDraw(seat: Seat): void {
@@ -757,7 +873,10 @@ export class ComboGame {
 
   private riichiOptions(): number[] {
     const seat = this.seats[this.turn];
-    if (seat.riichi || seat.drawn === null || this.wall.length < 4 || (this.honki && this.honki.scores[this.turn] < 1000) ||
+    const riichiCost = this.normal?.raiseStake ?? 1000;
+    if (seat.riichi || seat.drawn === null || this.wall.length < 4 ||
+      (this.honki && this.honki.scores[this.turn] < 1000) ||
+      (!this.honki && this.match && (this.match.scores[seat.playerId] ?? this.match.startingPoints) < riichiCost) ||
       seat.melds.some((meld) => meld.kind !== "ankan")) return [];
     const tiles = [...seat.hand, seat.drawn];
     return tiles.flatMap((_, index) =>
@@ -794,16 +913,30 @@ export class ComboGame {
     return doublings * 2;
   }
 
-  private scoreWin(seatIndex: number, kind: "tsumo" | "ron", winningTile: number, from?: number, chankan = false): void {
-    this.scoring.set(seatIndex, this.winScore(seatIndex, kind, winningTile, from, chankan));
+  private scoreWin(
+    seatIndex: number,
+    kind: "tsumo" | "ron",
+    winningTile: number,
+    from?: number,
+    chankan = false,
+    awardPot = true,
+  ): void {
+    const honba = this.match?.honba ?? 0;
+    const riichiSticks = awardPot && !this.normal?.raiseStake ? this.match?.riichiPot ?? 0 : 0;
+    const score = this.winScore(seatIndex, kind, winningTile, from, chankan, honba, riichiSticks);
     if (kind === "ron" && from !== undefined && this.seats[seatIndex].openRiichi &&
       this.options.openRiichiYakuman && !this.seats[from].riichi) {
-      const score = this.scoring.get(seatIndex)!;
       score.yaku = [{ name: "オープン立直への放銃", han: 13, yakuman: true }];
       score.han = 13;
       score.fu = 0;
       score.points = seatIndex === 0 ? 48000 : 32000;
       delete score.payment;
+      score.payments = this.yakumanPayments(seatIndex, kind, from, honba, riichiSticks);
+    }
+    this.scoring.set(seatIndex, score);
+    if (!this.honki && this.match) {
+      score.payments.slice(0, this.seats.length).forEach((payment, index) =>
+        this.changeMatchScore(this.seats[index].playerId, payment));
     }
   }
 
@@ -811,7 +944,15 @@ export class ComboGame {
     return hasWinningYaku(this.winScore(seatIndex, kind, winningTile, from, chankan));
   }
 
-  private winScore(seatIndex: number, kind: "tsumo" | "ron", winningTile: number, from?: number, chankan = false): WinScore {
+  private winScore(
+    seatIndex: number,
+    kind: "tsumo" | "ron",
+    winningTile: number,
+    from?: number,
+    chankan = false,
+    honba = 0,
+    riichiSticks = 0,
+  ): WinScore {
     const seat = this.seats[seatIndex];
     const melds = seat.melds.map((meld) => ({
       kind: meld.kind,
@@ -827,7 +968,8 @@ export class ComboGame {
       riichi: seat.riichi,
       openRiichi: seat.openRiichi,
       seatWind: seatIndex,
-      roundWind: this.honki ? Math.floor(this.honki.round / 4) % 4 : 0,
+      roundWind: this.match ? Math.floor(this.match.round / this.seats.length) % 4 :
+        this.honki ? Math.floor(this.honki.round / 4) % 4 : 0,
       from,
       chankan,
       rinshan: kind === "tsumo" && this.replacementDraw,
@@ -842,7 +984,51 @@ export class ComboGame {
       ronFirstTurn: false,
       haitei: kind === "tsumo" && this.wall.length === 0,
       houtei: kind === "ron" && this.wall.length === 0,
+      honba,
+      riichiSticks,
+      sanmaTsumoLoss: this.match?.sanmaTsumoLoss,
     });
+  }
+
+  private yakumanPayments(seatIndex: number, kind: "tsumo" | "ron", from: number | undefined, honba: number, riichiSticks: number): number[] {
+    const payments = Array<number>(4).fill(0);
+    const total = seatIndex === 0 ? 48000 : 32000;
+    const bonus = honba * 300;
+    const pot = riichiSticks * 1000;
+    if (kind === "ron") {
+      payments[seatIndex] += total + bonus + pot;
+      payments[from!] -= total + bonus;
+      return payments;
+    }
+    if (seatIndex === 0) {
+      for (let seat = 1; seat < 4; seat++) payments[seat] -= 16000 + honba * 100;
+    } else {
+      payments[0] -= 16000 + honba * 100;
+      for (let seat = 1; seat < 4; seat++) {
+        if (seat !== seatIndex) payments[seat] -= 8000 + honba * 100;
+      }
+    }
+    payments[seatIndex] += total + bonus + pot;
+    if (this.seats.length === 3) this.adjustSanmaPayments(payments, seatIndex);
+    return payments;
+  }
+
+  private adjustSanmaPayments(payments: number[], winner: number): void {
+    const absentPayment = payments[3];
+    payments[3] = 0;
+    if (this.match?.sanmaTsumoLoss ?? true) {
+      payments[winner] += absentPayment;
+      return;
+    }
+    const payers = [0, 1, 2].filter((seat) => seat !== winner);
+    let remaining = -absentPayment;
+    for (let index = 0; index < payers.length; index++) {
+      const share = index === payers.length - 1
+        ? remaining
+        : Math.ceil(remaining / (payers.length - index) / 100) * 100;
+      payments[payers[index]] -= share;
+      remaining -= share;
+    }
   }
 
   private uraIndicators(): number[] {
@@ -879,10 +1065,22 @@ export class ComboGame {
     return !this.honki || this.seats[seatIndex].riichi || this.honkiScore(seatIndex, kind, tile, from, chankan).qualifies;
   }
 
-  private applyHonkiWin(seat: number, result: HonkiScore): void {
+  private applyHonkiWin(seat: number, result: HonkiScore, kind: "ron" | "tsumo", from?: number): void {
     if (!this.honki) throw new Error("Not a honki game");
     if (!result.qualifies || result.payments[seat] <= 0) throw new Error("Invalid honki settlement");
     for (let index = 0; index < 4; index++) this.honki.scores[index] += result.payments[index];
+    const honba = this.match?.honba ?? 0;
+    if (!honba) return;
+    if (kind === "ron") {
+      if (from === undefined) throw new Error("Ron settlement has no discarder");
+      this.honki.scores[seat] += honba * 300;
+      this.honki.scores[from] -= honba * 300;
+    } else {
+      this.honki.scores[seat] += honba * 300;
+      for (let index = 0; index < 4; index++) {
+        if (index !== seat) this.honki.scores[index] -= honba * 100;
+      }
+    }
   }
 
   private awardHonkiDeposits(seat: number): void {
@@ -924,6 +1122,9 @@ export class ComboGame {
       raisePot: this.raisePot,
       raiseBonusHan: bonusHan,
     });
+    if (this.match && this.result?.winners.length) {
+      this.changeMatchScore(this.seats[this.result.winners[0]].playerId, this.raisePot);
+    }
     this.raisePot = 0;
   }
 
