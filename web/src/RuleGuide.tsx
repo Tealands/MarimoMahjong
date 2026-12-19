@@ -47,6 +47,14 @@ const SETTING_DETAILS: Record<keyof TableSettings, { title: string; text: string
     title: "オープン立直への放銃を役満払い",
     text: "オープン立直に対して未立直者がロンした場合の処理を役満払いにします。",
   },
+  kuikaeEnabled: {
+    title: "食い替え",
+    text: "鳴いた直後に、鳴きの牌筋や同じ種類の牌を捨てられるルールを有効にします。",
+  },
+  localYakuEnabled: {
+    title: "ローカル役",
+    text: "人和などのローカル役を有効にします。卓内で採用内容を確認してください。",
+  },
   sanmaTsumoLoss: {
     title: "三麻のツモ損",
     text: "三人麻雀で子のツモ和了時、親以外の支払いを調整するツモ損ルールを有効にします。",
@@ -77,7 +85,12 @@ const SETTING_DETAILS: Record<keyof TableSettings, { title: string; text: string
   },
 };
 
-export default function RuleGuide({ mode, isSanma }: { mode: ModeId; isSanma: boolean }) {
+export default function RuleGuide({ mode, isSanma, settings, onToggle }: {
+  mode: ModeId;
+  isSanma: boolean;
+  settings: TableSettings;
+  onToggle: (id: import("./tableSettings").BooleanSettingKey) => void;
+}) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const modeInfo = selectableModes.find((item) => item.id === mode);
@@ -89,7 +102,7 @@ export default function RuleGuide({ mode, isSanma }: { mode: ModeId; isSanma: bo
     if (!open && element.open) element.close();
   }, [open]);
 
-  const settings = TABLE_SETTING_DEFS.filter((setting) => !setting.sanmaOnly || isSanma);
+  const displayedSettings = TABLE_SETTING_DEFS.filter((setting) => !setting.sanmaOnly || isSanma);
 
   return (
     <>
@@ -139,10 +152,20 @@ export default function RuleGuide({ mode, isSanma }: { mode: ModeId; isSanma: bo
         <section className="rule-guide-section" aria-labelledby="rule-guide-settings-title">
           <h3 id="rule-guide-settings-title">卓ルール</h3>
           <div className="rule-guide-grid">
-            {settings.map((setting) => (
-              <article className="rule-guide-card" key={setting.id}>
-                <h4>{setting.label}</h4>
-                <p>{SETTING_DETAILS[setting.id].text}</p>
+            {displayedSettings.map((setting) => (
+              <article className={`rule-guide-card rule-guide-setting-card ${setting.id === "openRiichiYakuman" && !settings.openRiichi ? "disabled" : ""}`} key={setting.id}>
+                <label>
+                  <span className="rule-guide-setting-heading">
+                    <h4>{setting.label}</h4>
+                    <input
+                      type="checkbox"
+                      checked={settings[setting.id]}
+                      disabled={setting.id === "openRiichiYakuman" && !settings.openRiichi}
+                      onChange={() => onToggle(setting.id)}
+                    />
+                  </span>
+                  <p>{SETTING_DETAILS[setting.id].text}</p>
+                </label>
               </article>
             ))}
           </div>

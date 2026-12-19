@@ -31,6 +31,8 @@ export interface TableSettings {
   sanmaKitaNuki: boolean;
   openRiichi: boolean;
   openRiichiYakuman: boolean;
+  kuikaeEnabled: boolean;
+  localYakuEnabled: boolean;
   sanmaTsumoLoss: boolean;
   dealerTenpaiRepeat: boolean;
   agariYame: boolean;
@@ -53,6 +55,8 @@ export const M_LEAGUE_DEFAULTS: TableSettings = {
   sanmaKitaNuki: true,
   openRiichi: false,
   openRiichiYakuman: false,
+  kuikaeEnabled: false,
+  localYakuEnabled: false,
   sanmaTsumoLoss: true,
   dealerTenpaiRepeat: true,
   agariYame: false,
@@ -72,5 +76,7 @@ export const TABLE_SETTING_DEFS: TableSettingDef[] = [
   { id: "sanmaKitaNuki", label: "北抜き", description: "北を抜きドラとして扱う", sanmaOnly: true },
   { id: "openRiichi", label: "オープン立直", description: "手牌を公開して2翻の立直を宣言できる" },
   { id: "openRiichiYakuman", label: "オープン立直への放銃を役満払い", description: "未立直者の放銃を役満払いとする" },
+  { id: "kuikaeEnabled", label: "食い替え", description: "鳴いた直後に同じ牌筋を捨てることを許可" },
+  { id: "localYakuEnabled", label: "ローカル役", description: "人和などのローカル役を有効にする" },
   { id: "timeLimitEnabled", label: "打牌・鳴きの時間制限", description: "時間切れで自動打牌・見送り" },
 ];

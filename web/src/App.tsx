@@ -106,7 +106,11 @@ function App() {
   }, [currentRoom?.id]);
 
   const toggleSetting = (id: BooleanSettingKey) =>
-    setSettings((current) => ({ ...current, [id]: !current[id] }));
+    setSettings((current) => {
+      const next = { ...current, [id]: !current[id] };
+      if (id === "openRiichi" && !next.openRiichi) next.openRiichiYakuman = false;
+      return next;
+    });
 
   function saveName(key: string, value: string) {
     try {
@@ -259,7 +263,12 @@ function App() {
           </div>
           <div className="settings-heading-actions">
             <p className="section-note">途中流局は初期設定で有効</p>
-            <RuleGuide mode={selectedMode} isSanma={isSanma} />
+            <RuleGuide
+              mode={selectedMode}
+              isSanma={isSanma}
+              settings={settings}
+              onToggle={toggleSetting}
+            />
           </div>
         </div>
         <div className="settings-grid">

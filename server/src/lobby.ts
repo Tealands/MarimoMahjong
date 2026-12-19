@@ -42,6 +42,7 @@ const settingKeys = [
   "redFives", "openTanyao", "atozuke", "ippatsuUradora",
   "bust", "abortiveDraws", "sanmaKitaNuki",
   "openRiichi", "openRiichiYakuman", "sanmaTsumoLoss",
+  "kuikaeEnabled", "localYakuEnabled",
   "dealerTenpaiRepeat", "agariYame",
   "timeLimitEnabled",
 ] as const;
@@ -604,7 +605,12 @@ export class Lobby {
       ...(room.mode === "open" ? { open: true } : {}),
     };
     return new ComboGame(players, room.settings.redFives, undefined, room.settings.abortiveDraws, normal,
-      { openRiichi: room.settings.openRiichi, openRiichiYakuman: room.settings.openRiichiYakuman },
+      {
+        openRiichi: room.settings.openRiichi,
+        openRiichiYakuman: room.settings.openRiichiYakuman,
+        kuikaeEnabled: room.settings.kuikaeEnabled,
+        localYakuEnabled: room.settings.localYakuEnabled,
+      },
       honki, stacked, match, seatPlayers);
   }
 
@@ -664,7 +670,12 @@ export class Lobby {
       scores.push(scores.shift()!);
     }
     this.games.set(room.id, new ComboGame(players, room.settings.redFives, undefined, room.settings.abortiveDraws,
-      { kita: false }, { openRiichi: room.settings.openRiichi, openRiichiYakuman: room.settings.openRiichiYakuman },
+      { kita: false }, {
+        openRiichi: room.settings.openRiichi,
+        openRiichiYakuman: room.settings.openRiichiYakuman,
+        kuikaeEnabled: room.settings.kuikaeEnabled,
+        localYakuEnabled: room.settings.localYakuEnabled,
+      },
       { round: view.honki.round + (rotate ? 1 : 0), scores, revision: view.revision + 1,
         openTanyao: room.settings.openTanyao, ippatsuUradora: room.settings.ippatsuUradora }));
   }

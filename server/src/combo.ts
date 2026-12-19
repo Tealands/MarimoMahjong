@@ -160,7 +160,8 @@ export class ComboGame {
     randomIndex = randomBelow,
     private readonly abortiveDraws = false,
     private readonly normal?: { kita: boolean; openTanyao?: boolean; raise?: boolean; open?: boolean },
-    private readonly options: { openRiichi: boolean; openRiichiYakuman: boolean } = { openRiichi: false, openRiichiYakuman: false },
+    private readonly options: { openRiichi: boolean; openRiichiYakuman: boolean; kuikaeEnabled?: boolean; localYakuEnabled?: boolean } =
+      { openRiichi: false, openRiichiYakuman: false, kuikaeEnabled: false, localYakuEnabled: false },
     honki?: { round: number; scores: number[]; revision: number; openTanyao: boolean; ippatsuUradora: boolean },
     stacked?: { hands: number[][]; liveWall: number[]; deadWall: number[] },
     private readonly match?: MatchState,
@@ -677,9 +678,11 @@ export class ComboGame {
       for (let start = type - 2; start <= type; start++) {
         if (start < suit * 9 || start + 2 >= suit * 9 + 9) continue;
         const needed = [start, start + 1, start + 2].filter((value) => value !== type);
-        const forbidden = [type];
-        if (type === start && start + 3 < suit * 9 + 9) forbidden.push(start + 3);
-        if (type === start + 2 && start - 1 >= suit * 9) forbidden.push(start - 1);
+        const forbidden = this.options.kuikaeEnabled ? [] : [type];
+        if (!this.options.kuikaeEnabled) {
+          if (type === start && start + 3 < suit * 9 + 9) forbidden.push(start + 3);
+          if (type === start + 2 && start - 1 >= suit * 9) forbidden.push(start - 1);
+        }
         for (const a of hand.flatMap((tile, index) => tileType(tile) === needed[0] ? [index] : [])) {
           for (const b of hand.flatMap((tile, index) => tileType(tile) === needed[1] ? [index] : [])) add("chi", [a, b], forbidden);
         }
@@ -1015,12 +1018,14 @@ export class ComboGame {
       atozuke: false,
       openTanyao: this.normal?.openTanyao ?? true,
       tsumoFirstTurn: kind === "tsumo" && !this.interrupted && seat.discards.length === 0,
-      ronFirstTurn: false,
+      ronFirstTurn: kind === "ron" && !this.interrupted && seat.discardHistory.length === 0,
       haitei: kind === "tsumo" && this.wall.length === 0,
       houtei: kind === "ron" && this.wall.length === 0,
       honba,
       riichiSticks,
       sanmaTsumoLoss: this.match?.sanmaTsumoLoss,
+      kuikaeEnabled: this.options.kuikaeEnabled,
+      localYakuEnabled: this.options.localYakuEnabled,
     });
   }
 

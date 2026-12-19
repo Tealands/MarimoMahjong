@@ -178,6 +178,8 @@ export function scoreWinningHand(options: {
   honba?: number;
   riichiSticks?: number;
   sanmaTsumoLoss?: boolean;
+  kuikaeEnabled?: boolean;
+  localYakuEnabled?: boolean;
 }): WinScore {
   const seatWind = options.seatWind ?? (options.isDealer ? 0 : 1);
   if (options.hand.length !== 13 - options.melds.length * 3 ||
@@ -199,6 +201,7 @@ export function scoreWinningHand(options: {
       rule: Majiang.rule({
         "クイタンあり": options.openTanyao,
         "ダブル役満あり": false,
+        "喰い替え許可レベル": options.kuikaeEnabled ? 2 : 0,
       }),
       zhuangfeng: options.roundWind ?? 0,
       menfeng: seatWind,
@@ -222,13 +225,19 @@ export function scoreWinningHand(options: {
     han: typeof item.fanshu === "number" ? item.fanshu : 13,
     yakuman: typeof item.fanshu === "string",
   }));
-  const hasYaku = yaku.some((item) => item.han > 0 && !BONUS_YAKU.has(item.name));
+  let hasYaku = yaku.some((item) => item.han > 0 && !BONUS_YAKU.has(item.name));
+  let localYakuman = false;
   if (options.openRiichi && hasYaku && !yaku.some((item) => item.yakuman)) {
     const riichi = yaku.find((item) => item.name === "立直");
     if (riichi) {
       riichi.name = "オープン立直";
       riichi.han = 2;
     }
+  }
+  if (options.localYakuEnabled && options.kind === "ron" && options.ronFirstTurn) {
+    yaku.push({ name: "人和", han: 13, yakuman: true });
+    hasYaku = true;
+    localYakuman = true;
   }
   if (!hasYaku) {
     yaku.push({ name: "役なし", han: 0, yakuman: false });
@@ -259,7 +268,9 @@ export function scoreWinningHand(options: {
       }
     }
   }
-  const han = hasYaku && result?.damanguan
+  const han = localYakuman
+    ? 13
+    : hasYaku && result?.damanguan
     ? yaku.filter((item) => item.yakuman).reduce((sum, item) => sum + item.han, 0)
     : hasYaku
       ? (result?.fanshu ?? 0) + (options.openRiichi && result?.fanshu ? 1 : 0)
@@ -268,7 +279,7 @@ export function scoreWinningHand(options: {
     yaku,
     han,
     fu: hasYaku ? result?.fu ?? 0 : 0,
-    points: hasYaku ? result?.defen ?? 0 : 0,
+    points: localYakuman ? (seatWind === 0 ? 48000 : 32000) : hasYaku ? result?.defen ?? 0 : 0,
     payments,
     redDora: doraHan(yaku, "赤ドラ") || redDora,
     dora,
