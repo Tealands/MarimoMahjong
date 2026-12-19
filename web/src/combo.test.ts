@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ComboGame, RED_FIVES, tileType } from "../../server/src/combo";
-import { isWinningHand, waitingTiles } from "../../server/src/hand";
+import { doraNext, isWinningHand, waitingTiles } from "../../server/src/hand";
 import { Lobby, type Room } from "../../server/src/lobby";
 import { M_LEAGUE_DEFAULTS } from "./tableSettings";
 import ComboScreen from "./ComboScreen";
@@ -886,6 +886,15 @@ describe("combo sound effects", () => {
     expect(played[1]).toContain("bring.mp3");
     expect(audioInstances[1].volume).toBe(0.42);
     saveAudioSettings({ bgm: 0.3, se: 1 });
+  });
+});
+
+describe("dora tile mapping", () => {
+  it("returns the tile type for the next dora", () => {
+    expect(doraNext(34)).toBe(5);
+    expect(doraNext(8)).toBe(0);
+    expect(doraNext(30)).toBe(27);
+    expect(doraNext(33)).toBe(31);
   });
 });
 

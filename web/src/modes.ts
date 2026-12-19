@@ -16,8 +16,8 @@ export const modes = [
   },
   {
     id: "honki", number: "04", title: "漢気麻雀",
-    description: "役満・数え役満のみで和了を目指す四人麻雀。",
-    players: "4 PLAYERS", icon: "漢", capacities: [4],
+    description: "役満・数え役満のみで和了を目指す三麻・四麻。",
+    players: "3 / 4 PLAYERS", icon: "漢", capacities: [3, 4],
   },
   {
     id: "stack", number: "05", title: "手積麻雀",

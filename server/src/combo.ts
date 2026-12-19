@@ -172,11 +172,11 @@ export class ComboGame {
     if (normal ? players.length !== 3 && players.length !== 4 : players.length !== 2) {
       throw new Error("Invalid player count");
     }
-    if (honki && (!normal || players.length !== 4 || honki.scores.length !== 4)) throw new Error("Invalid honki game");
+    if (honki && (!normal || (players.length !== 3 && players.length !== 4) || honki.scores.length !== players.length)) throw new Error("Invalid honki game");
     if (seatPlayers && (normal || seatPlayers.length !== 4 || seatPlayers.some((player) => !players.some(({ id }) => id === player.id)))) {
       throw new Error("Invalid seat assignments");
     }
-    this.honki = honki ? { round: honki.round, scores: [...honki.scores], deposits: [0, 0, 0, 0], chombo: [], chomboTile: null } : null;
+    this.honki = honki ? { round: honki.round, scores: [...honki.scores], deposits: Array(players.length).fill(0), chombo: [], chomboTile: null } : null;
     this.honkiSettings = honki ? { openTanyao: honki.openTanyao, ippatsuUradora: honki.ippatsuUradora } : null;
     if (honki) this.revision = honki.revision;
     if (stacked) {
@@ -718,7 +718,9 @@ export class ComboGame {
         (b - pending.from + this.seats.length) % this.seats.length);
       winners = [winners[0]];
     }
-    if (this.honki) winners.sort((a, b) => (a - pending.from + 4) % 4 - (b - pending.from + 4) % 4);
+    if (this.honki) winners.sort((a, b) =>
+      (a - pending.from + this.seats.length) % this.seats.length -
+      (b - pending.from + this.seats.length) % this.seats.length);
     if (winners.length) {
       this.pending = null;
       if (this.honki) {
@@ -1014,7 +1016,7 @@ export class ComboGame {
       openRiichi: seat.openRiichi,
       seatWind: seatIndex,
       roundWind: this.match ? Math.floor(this.match.round / this.seats.length) % 4 :
-        this.honki ? Math.floor(this.honki.round / 4) % 4 : 0,
+        this.honki ? Math.floor(this.honki.round / this.seats.length) % 4 : 0,
       from,
       chankan,
       rinshan: kind === "tsumo" && this.replacementDraw,
@@ -1092,7 +1094,8 @@ export class ComboGame {
       kind,
       seat: seatIndex,
       from,
-      roundWind: Math.floor(this.honki.round / 4) % 4,
+      roundWind: Math.floor(this.honki.round / this.seats.length) % 4,
+      playerCount: this.seats.length,
       riichi: seat.riichi,
       doubleRiichi: seat.doubleRiichi,
       openRiichi: seat.openRiichi,
@@ -1115,7 +1118,7 @@ export class ComboGame {
   private applyHonkiWin(seat: number, result: HonkiScore, kind: "ron" | "tsumo", from?: number): void {
     if (!this.honki) throw new Error("Not a honki game");
     if (!result.qualifies || result.payments[seat] <= 0) throw new Error("Invalid honki settlement");
-    for (let index = 0; index < 4; index++) this.honki.scores[index] += result.payments[index];
+    for (let index = 0; index < this.seats.length; index++) this.honki.scores[index] += result.payments[index];
     const honba = this.match?.honba ?? 0;
     if (!honba) return;
     if (kind === "ron") {
@@ -1124,7 +1127,7 @@ export class ComboGame {
       this.honki.scores[from] -= honba * 300;
     } else {
       this.honki.scores[seat] += honba * 300;
-      for (let index = 0; index < 4; index++) {
+      for (let index = 0; index < this.seats.length; index++) {
         if (index !== seat) this.honki.scores[index] -= honba * 100;
       }
     }
@@ -1138,12 +1141,12 @@ export class ComboGame {
 
   private finishChombo(offenders: number[], tile: number): void {
     if (!this.honki) throw new Error("Not a honki game");
-    for (let seat = 0; seat < 4; seat++) {
+    for (let seat = 0; seat < this.seats.length; seat++) {
       this.honki.scores[seat] += this.honki.deposits[seat];
       this.honki.deposits[seat] = 0;
     }
     for (const offender of offenders) {
-      for (let seat = 0; seat < 4; seat++) {
+      for (let seat = 0; seat < this.seats.length; seat++) {
         if (seat === offender) continue;
         const penalty = offender === 0 || seat === 0 ? 4000 : 2000;
         this.honki.scores[offender] -= penalty;

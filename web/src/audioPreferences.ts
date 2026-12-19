@@ -5,7 +5,7 @@ export type AudioSettings = {
   se: number;
 };
 
-const STORAGE_KEY = "shigers-audio-settings";
+const STORAGE_KEY = "marimo-audio-settings";
 const DEFAULT_SETTINGS: AudioSettings = { bgm: 0.3, se: 1 };
 
 let settings: AudioSettings = DEFAULT_SETTINGS;

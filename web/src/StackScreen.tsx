@@ -68,7 +68,7 @@ export default function StackScreen({ room, player, stack, connected, error, onS
       <main className="game-page combo-game-page stack-game-page">
         <header className="game-header">
           <button className="back-button" onClick={onLeave}>← {spectator ? "観戦を終了" : "退出して山積みを終了"}</button>
-          <div className="game-brand"><span>雀</span> SHIGERS MAHJONG</div>
+          <div className="game-brand"><span>雀</span> MARIMO麻雀</div>
           <div className="preview-badge">手積麻雀</div>
         </header>
         <div className="game-layout combo-layout">
@@ -160,7 +160,7 @@ export default function StackScreen({ room, player, stack, connected, error, onS
     <main className="game-page stack-page">
       <header className="game-header">
         <button className="back-button" onClick={onLeave}>← {spectator ? "観戦を終了" : "退出して山積みを終了"}</button>
-        <div className="game-brand"><span>雀</span> SHIGERS MAHJONG</div>
+        <div className="game-brand"><span>雀</span> MARIMO麻雀</div>
         <div className="preview-badge">手積麻雀</div>
       </header>
       <section className="stack-content" aria-labelledby="stack-title">

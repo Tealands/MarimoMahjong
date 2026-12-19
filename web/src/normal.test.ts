@@ -440,6 +440,7 @@ describe("match setup", () => {
     ["three", 3, "game"],
     ["four", 4, "game"],
     ["combo", 2, "game"],
+    ["honki", 3, "game"],
     ["honki", 4, "game"],
     ["stack", 3, "stack"],
     ["raise", 3, "game"],

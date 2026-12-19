@@ -105,7 +105,7 @@ function concealedCode(tiles: number[]): string {
     .join("");
 }
 
-function doraNext(indicator: number): number {
+export function doraNext(indicator: number): number {
   const type = tileType(indicator);
   if (type >= 27 && type <= 30) return 27 + (type - 27 + 1) % 4;
   if (type >= 31) return 31 + (type - 31 + 1) % 3;

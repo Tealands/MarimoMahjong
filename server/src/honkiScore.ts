@@ -48,6 +48,7 @@ export function scoreHonki(input: {
   lastTile: boolean;
   indicators: number[];
   uraIndicators: number[];
+  playerCount?: number;
 }): HonkiScore {
   const concealed = input.hand.map(tileCode).join("");
   const drawn = input.kind === "tsumo" ? tileCode(input.tile) : "";
@@ -85,15 +86,17 @@ export function scoreHonki(input: {
   }
   const han = yakuman ? yaku.reduce((sum, item) => sum + item.han, 0) : (result.fanshu ?? 0) + (input.openRiichi && result.fanshu ? 1 : 0);
   const qualifies = yakuman || han >= 13;
-  let payments = result.fenpei ?? [0, 0, 0, 0];
+  const playerCount = input.playerCount ?? 4;
+  let payments = (result.fenpei ?? Array(playerCount).fill(0)).slice(0, playerCount);
+  while (payments.length < playerCount) payments.push(0);
   let points = result.defen;
   if (!yakuman && qualifies && result.fanshu !== undefined && result.fanshu < 13) {
     const base = input.seat === 0 ? 48000 : 32000;
-    payments = [0, 0, 0, 0];
+    payments = Array(playerCount).fill(0);
     if (input.kind === "ron") {
       payments[input.from!] = -base;
     } else {
-      for (let seat = 0; seat < 4; seat++) {
+      for (let seat = 0; seat < playerCount; seat++) {
         if (seat !== input.seat) payments[seat] = -(input.seat === 0 || seat === 0 ? 16000 : 8000);
       }
     }

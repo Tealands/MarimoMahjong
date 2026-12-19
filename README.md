@@ -131,7 +131,7 @@ Cloudflare PagesのURLをターミナルに表示します。最新の公開URL�
 フロントエンドのみをデプロイする場合は、デプロイ済みWorker URLを指定します。
 
 ```powershell
-.\deploy.ps1 -WebOnly -WorkerUrl "https://shigers-mahjong-server.hachio0525.workers.dev"
+.\deploy.ps1 -WebOnly -WorkerUrl "https://marimo-mahjong-server.hachio0525.workers.dev"
 ```
 
 ## 素材
@@ -157,5 +157,4 @@ Cloudflare PagesのURLをターミナルに表示します。最新の公開URL�
 - 広告の追加(広告APIとかも)それ以外はSGP, maximum, 埼玉大学の宣伝[待機画面とか]
 - マリモ要素を追加
 - botを増やす
-- ドラ光り
 - ローカル役

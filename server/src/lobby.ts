@@ -610,7 +610,7 @@ export class Lobby {
     seatPlayers?: Player[],
   ): ComboGame {
     const normal = room.mode === "combo" ? undefined : {
-      kita: room.mode === "stack" || room.mode === "honki" ? false : room.settings.sanmaKitaNuki,
+      kita: room.mode === "stack" || (room.mode === "honki" && room.capacity === 4) ? false : room.settings.sanmaKitaNuki,
       openTanyao: room.settings.openTanyao,
       ...(room.mode === "raise" ? { raise: true } : {}),
       ...(room.mode === "open" ? { open: true } : {}),

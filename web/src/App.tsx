@@ -23,8 +23,8 @@ import {
   type TableSettings,
 } from "./tableSettings";
 
-const PLAYER_NAME_KEY = "shigers-player-name";
-const ROOM_NAME_KEY = "shigers-room-name";
+const PLAYER_NAME_KEY = "marimo-player-name";
+const ROOM_NAME_KEY = "marimo-room-name";
 
 function App() {
   const device = useBrowserDevice();
@@ -89,7 +89,7 @@ function App() {
     settings.startingPoints <= 100000 && settings.startingPoints % 1000 === 0;
   const passwordRequired = roomVisibility === "private" || playerPasswordRequired || spectatorPasswordRequired;
   const capacity = activeMode.capacities.length === 1 ? activeMode.capacities[0] : selectedCapacity;
-  const isSanma = (selectedMode === "four" || selectedMode === "stack" || selectedMode === "raise" || selectedMode === "open") && capacity === 3;
+  const isSanma = (selectedMode === "four" || selectedMode === "honki" || selectedMode === "stack" || selectedMode === "raise" || selectedMode === "open") && capacity === 3;
   const roundSeatCount = selectedMode === "combo" ? 4 : capacity;
   const currentRoom = lobby.rooms.find((room) => room.players.some((player) => player.id === lobby.player?.id) || room.spectators.some((spectator) => spectator.id === lobby.player?.id));
   const bgmScene: BgmScene = showGamePreview || (currentRoom && lobby.player && (lobby.game || lobby.stack)) ? "game" :
@@ -138,9 +138,9 @@ function App() {
   return (
     <main className="shell">
       <header className="topbar">
-        <a className="brand" href="/" aria-label="Shigers Mahjong home">
+        <a className="brand" href="/" aria-label="Marimo麻雀 home">
           <span className="brand-mark">雀</span>
-          <span>SHIGERS<span className="brand-light"> MAHJONG</span></span>
+          <span>MARIMO<span className="brand-light">麻雀</span></span>
         </a>
         <div className="topbar-right">
           <span className="status-dot" />
@@ -441,7 +441,7 @@ function App() {
       </section>
 
       <footer>
-        <span>© 2026 SHIGERS MAHJONG</span>
+        <span>© 2026 MARIMO麻雀</span>
         <span>PLAY WITH HONOR. WIN WITH STYLE.</span>
         <span className="footer-status"><i /> MATCH PLAY COMING SOON</span>
       </footer>

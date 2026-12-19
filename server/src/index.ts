@@ -1,5 +1,5 @@
 /**
- * Shigers Mahjong 対局サーバー（Cloudflare Workers + Durable Objects）
+ * Marimo麻雀 対局サーバー（Cloudflare Workers + Durable Objects）
  *
  * - 卓ごとに MatchTable Durable Object が権威ある対局状態を保持する。
  * - クライアントは `/tables/:tableId/ws` に WebSocket で接続して同期する。

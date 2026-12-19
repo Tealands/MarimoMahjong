@@ -60,6 +60,7 @@ button.player-wind:focus-visible { outline: 2px solid #d3e6c6; outline-offset: 2
 .combo-result-back { display: block; border: 1px solid #183d2c; background: linear-gradient(135deg, #c0c5a5 0 16%, #a8b694 16% 28%, #748e6b 28%); }
 .combo-indicators { display: flex; flex-wrap: wrap; gap: 5px; }
 .combo-indicator-tile { width: 30px; height: 42px; border-radius: 2px; }
+.combo-dora-tile { box-shadow: 0 .35cqw 0 #b5b4a1, 0 0 0 2px #d64a42 !important; }
 .combo-remaining { margin: 12px 0 0; color: #c5d9c2; font-size: 12px; }
 .combo-layout .game-sidebar .create-button { min-width: 0; max-width: 100%; }
 .combo-board .discard-top { top: 28%; left: 50%; transform: translate(-50%, -50%) rotate(180deg); }

@@ -16,10 +16,10 @@ type ServerMessage =
   | { type: "chat"; chat: ChatView | null }
   | { type: "error"; reason: string; code?: string };
 
-const RESUME_KEY = "shigers-combo-resume";
+const RESUME_KEY = "marimo-combo-resume";
 
 export function debugPlayerNumber(name: string) {
-  return /^shigers-debug-player-([1-4])$/.exec(name)?.[1] ?? null;
+  return /^marimo-debug-player-([1-4])$/.exec(name)?.[1] ?? null;
 }
 
 export function resumeKeyForWindow(name: string) {

@@ -26,7 +26,7 @@ afterEach(() => {
 
 it("configures private creation and submits player or spectator credentials", () => {
   vi.stubGlobal("document", new EventTarget());
-  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "shigers-room-name" ? "Room" : null, setItem: vi.fn() });
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "marimo-room-name" ? "Room" : null, setItem: vi.fn() });
   let renderer!: ReactTestRenderer;
   act(() => { renderer = create(createElement(App)); });
   const visibility = label(renderer, "公開範囲").findByType("select");
@@ -58,7 +58,7 @@ it("configures private creation and submits player or spectator credentials", ()
 
 it("defaults public rooms to player-only passwords and permits changing both roles", () => {
   vi.stubGlobal("document", new EventTarget());
-  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "shigers-room-name" ? "Room" : null, setItem: vi.fn() });
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "marimo-room-name" ? "Room" : null, setItem: vi.fn() });
   let renderer!: ReactTestRenderer;
   act(() => { renderer = create(createElement(App)); });
   const playerSetting = renderer.root.findAllByType("label").find((item) => item.children.includes("プレイヤーにパスワードを要求"))!.findByType("input");

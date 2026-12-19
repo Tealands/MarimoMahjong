@@ -72,7 +72,7 @@ export default function GameScreen({ onBack }: { onBack: () => void }) {
     <main className="game-page">
       <header className="game-header">
         <button className="back-button" onClick={onBack}><span aria-hidden="true">←</span> 卓設定に戻る</button>
-        <div className="game-brand"><span>雀</span> SHIGERS MAHJONG</div>
+        <div className="game-brand"><span>雀</span> MARIMO麻雀</div>
         <div className="preview-badge"><span /> プレビュー</div>
       </header>
 

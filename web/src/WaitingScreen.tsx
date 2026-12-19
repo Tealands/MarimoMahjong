@@ -16,7 +16,7 @@ export default function WaitingScreen({ room, player, error, onBack, onStart, on
   onRemoveBot: (id: string) => void;
 }) {
   const [botKind, setBotKind] = useState<BotKind>("kokushi");
-  const isSanma = room.mode === "three" || ((room.mode === "stack" || room.mode === "raise" || room.mode === "open") && room.capacity === 3);
+  const isSanma = room.mode === "three" || ((room.mode === "honki" || room.mode === "stack" || room.mode === "raise" || room.mode === "open") && room.capacity === 3);
   const playable = room.mode === "combo" || room.mode === "stack" || room.mode === "three" || room.mode === "four" || room.mode === "raise" || room.mode === "open" || room.mode === "honki";
   return (
     <main className="waiting-page">
@@ -24,7 +24,7 @@ export default function WaitingScreen({ room, player, error, onBack, onStart, on
         <button className="waiting-back" type="button" onClick={onBack}>
           <span aria-hidden="true">←</span> ルームを退出
         </button>
-        <div className="waiting-brand"><span>雀</span> SHIGERS MAHJONG</div>
+        <div className="waiting-brand"><span>雀</span> MARIMO麻雀</div>
         <span className="waiting-preview-badge">待機中</span>
       </header>
       <div className="waiting-content">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { tileType, type ComboView } from "../../server/src/combo";
+import { type ComboView } from "../../server/src/combo";
+import { doraNext, tileType } from "../../server/src/hand";
 import type { Player, Room } from "../../server/src/lobby";
 import TileFace from "./TileFace";
 import { tileData } from "./tileData";
@@ -229,12 +230,14 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
   }
   const hand = selected.hand;
   const drawnFace = selected.drawn === null ? null : tileData(selected.drawn);
+  const doraIndicators = [...game.doraIndicators, ...(game.honki?.uraIndicators ?? [])];
+  const doraTile = (tile: number) => doraIndicators.some((indicator) => doraNext(indicator) === tileType(tile));
 
   return (
     <main className="game-page combo-game-page">
       <header className="game-header">
         <button className="back-button" onClick={onLeave}><span aria-hidden="true">←</span> {spectator ? "観戦を終了" : "退出して対局を終了"}</button>
-        <div className="game-brand"><span>雀</span> SHIGERS MAHJONG</div>
+        <div className="game-brand"><span>雀</span> MARIMO麻雀</div>
         <div className="preview-badge"><span /> {modeName}</div>
       </header>
       <div className="game-layout combo-layout">
@@ -299,7 +302,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                         tile === null || (meld.kind === "ankan" && (tileIndex === 0 || tileIndex === 3))
                           ? <span className="combo-meld-back" aria-label="裏向きの牌" key={tileIndex} />
                           : <span className={meld.calledIndex === tileIndex ? "combo-called" : ""} key={tileIndex}>
-                              <span className="game-tile combo-meld-tile" role="img" aria-label={`${tileData(tile).label}${meld.calledIndex === tileIndex ? "（鳴いた牌）" : ""}`}><TileFace tile={tileData(tile)} /></span>
+                          <span className={`game-tile combo-meld-tile${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={`${tileData(tile).label}${meld.calledIndex === tileIndex ? "（鳴いた牌）" : ""}`}><TileFace tile={tileData(tile)} /></span>
                             </span>
                       ))}
                     </div>
@@ -330,7 +333,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                       const isDrawn = seat.drawn !== null && tileIndex === sideHand.length;
                       const isRevealed = seat.revealed.includes(tile);
                       return (
-                        <span className={`game-tile combo-side-tile ${isDrawn ? "combo-side-drawn" : ""}${isRevealed ? " combo-open-revealed" : ""}`} role="img" aria-label={`${face.label}${isDrawn ? "（ツモ牌）" : ""}${isRevealed ? "（公開済み）" : ""}`} key={tileIndex}>
+                        <span className={`game-tile combo-side-tile ${isDrawn ? "combo-side-drawn" : ""}${isRevealed ? " combo-open-revealed" : ""}${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={`${face.label}${isDrawn ? "（ツモ牌）" : ""}${isRevealed ? "（公開済み）" : ""}`} key={tileIndex}>
                           <span className="combo-side-face"><TileFace tile={face} /></span>
                         </span>
                       );
@@ -341,7 +344,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
               return (
                 <div className={`hidden-hand hidden-${position}`} key={index} aria-label={`${winds[index]}家の手牌${seat.openRiichi ? "（オープン立直）" : seat.revealed.length ? "（一部公開）" : "は非表示"}`}>
                   {seat.revealed.map((tile, tileIndex) => (
-                    <span className="game-tile combo-open-revealed" role="img" aria-label={`${winds[index]}家 ${tileData(tile).label}（公開済み）`} key={`revealed-${tileIndex}`}><TileFace tile={tileData(tile)} /></span>
+                    <span className={`game-tile combo-open-revealed${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={`${winds[index]}家 ${tileData(tile).label}（公開済み）`} key={`revealed-${tileIndex}`}><TileFace tile={tileData(tile)} /></span>
                   ))}
                   {Array.from({ length: Math.max(0, seat.handCount + (seat.hasDrawn ? 1 : 0) - seat.revealed.length) }, (_, tileIndex) => <span key={`hidden-${tileIndex}`} />)}
                 </div>
@@ -353,7 +356,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                 <div className={`discard-row discard-${position}`} key={index} aria-label={`${winds[index]}家の捨て牌`}>
                   {seat.discards.map((tile, tileIndex) => {
                     const face = tileData(tile);
-                    return <span className={`game-tile discard-tile${seat.riichiDiscard === tileIndex ? " combo-riichi-discard" : ""}`} role="img" aria-label={`${face.label}${seat.riichiDiscard === tileIndex ? "（リーチ宣言牌）" : ""}`} key={tileIndex}><TileFace tile={face} /></span>;
+                    return <span className={`game-tile discard-tile${seat.riichiDiscard === tileIndex ? " combo-riichi-discard" : ""}${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={`${face.label}${seat.riichiDiscard === tileIndex ? "（リーチ宣言牌）" : ""}`} key={tileIndex}><TileFace tile={face} /></span>;
                   })}
                 </div>
               );
@@ -416,17 +419,17 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                 const face = tileData(tile);
                 const revealed = selected.revealed.includes(tile);
                 return spectator ? (
-                  <span className={`game-tile hand-tile spectator-tile${revealed ? " combo-open-revealed" : ""}`} role="img" aria-label={`${winds[selectedSeat]}家 ${face.label}${revealed ? "（公開済み）" : ""}`} key={index}><TileFace tile={face} /></span>
+                  <span className={`game-tile hand-tile spectator-tile${revealed ? " combo-open-revealed" : ""}${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={`${winds[selectedSeat]}家 ${face.label}${revealed ? "（公開済み）" : ""}`} key={index}><TileFace tile={face} /></span>
                 ) : (
-                  <button type="button" data-sound="none" className={`game-tile hand-tile${revealed ? " combo-open-revealed" : ""}${selectedTile?.seat === selectedSeat && selectedTile.revision === game.revision && selectedTile.index === index ? " tile-selected" : ""}`} key={index} disabled={!discardAllowed(index)} aria-label={`${winds[selectedSeat]}家 ${face.label}${revealed ? "（公開済み）" : "を捨てる"}`} aria-pressed={selectedTile?.seat === selectedSeat && selectedTile.revision === game.revision && selectedTile.index === index} onClick={() => selectOrDiscard(index)}>
+                  <button type="button" data-sound="none" className={`game-tile hand-tile${revealed ? " combo-open-revealed" : ""}${doraTile(tile) ? " combo-dora-tile" : ""}${selectedTile?.seat === selectedSeat && selectedTile.revision === game.revision && selectedTile.index === index ? " tile-selected" : ""}`} key={index} disabled={!discardAllowed(index)} aria-label={`${winds[selectedSeat]}家 ${face.label}${revealed ? "（公開済み）" : "を捨てる"}`} aria-pressed={selectedTile?.seat === selectedSeat && selectedTile.revision === game.revision && selectedTile.index === index} onClick={() => selectOrDiscard(index)}>
                     <TileFace tile={face} />
                   </button>
                 );
               })}
               {drawnFace && (spectator ? (
-                <span className="game-tile hand-tile drawn-tile spectator-tile" role="img" aria-label={`${winds[selectedSeat]}家 ツモ牌 ${drawnFace.label}`}><TileFace tile={drawnFace} /></span>
+                <span className={`game-tile hand-tile drawn-tile spectator-tile${doraTile(selected.drawn!) ? " combo-dora-tile" : ""}`} role="img" aria-label={`${winds[selectedSeat]}家 ツモ牌 ${drawnFace.label}`}><TileFace tile={drawnFace} /></span>
               ) : (
-                <button type="button" data-sound="none" className={`game-tile hand-tile drawn-tile${selectedTile?.seat === selectedSeat && selectedTile.revision === game.revision && selectedTile.index === hand.length ? " tile-selected" : ""}`} disabled={!discardAllowed(hand.length)} aria-label={`${winds[selectedSeat]}家 ツモ牌 ${drawnFace.label}を捨てる`} aria-pressed={selectedTile?.seat === selectedSeat && selectedTile.revision === game.revision && selectedTile.index === hand.length} onClick={() => selectOrDiscard(hand.length)}>
+                <button type="button" data-sound="none" className={`game-tile hand-tile drawn-tile${doraTile(selected.drawn!) ? " combo-dora-tile" : ""}${selectedTile?.seat === selectedSeat && selectedTile.revision === game.revision && selectedTile.index === hand.length ? " tile-selected" : ""}`} disabled={!discardAllowed(hand.length)} aria-label={`${winds[selectedSeat]}家 ツモ牌 ${drawnFace.label}を捨てる`} aria-pressed={selectedTile?.seat === selectedSeat && selectedTile.revision === game.revision && selectedTile.index === hand.length} onClick={() => selectOrDiscard(hand.length)}>
                   <TileFace tile={drawnFace} />
                 </button>
               ))}
@@ -440,7 +443,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
               {game.abortiveDraw.seat !== null && (
                 <div className="combo-result-hand" aria-label="九種九牌の手牌">
                   {[...game.seats[game.abortiveDraw.seat].hand ?? [], ...(game.seats[game.abortiveDraw.seat].drawn === null ? [] : [game.seats[game.abortiveDraw.seat].drawn!])].map((tile, index) => (
-                    <span className="game-tile combo-result-tile" role="img" aria-label={tileData(tile).label} key={index}><TileFace tile={tileData(tile)} /></span>
+                    <span className={`game-tile combo-result-tile${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={tileData(tile).label} key={index}><TileFace tile={tileData(tile)} /></span>
                   ))}
                 </div>
               )}
@@ -461,7 +464,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                       {game.scoring[index]?.yaku.map((item, yakuIndex) => <span key={`${item.name}-${yakuIndex}`}>{item.name}<b>{item.han}翻</b></span>)}
                     </div>
                     <div className="combo-result-hand">
-                      {tiles.map((tile, tileIndex) => <span className="game-tile combo-result-tile" role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>)}
+                      {tiles.map((tile, tileIndex) => <span className={`game-tile combo-result-tile${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>)}
                     </div>
                   </div>
                 );
@@ -486,12 +489,12 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                       </div>
                     )}
                     <div className="combo-result-hand" aria-label={`${winds[index]}家の和了手牌`}>
-                      {tiles.map((tile, tileIndex) => <span className="game-tile combo-result-tile" role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>)}
+                      {tiles.map((tile, tileIndex) => <span className={`game-tile combo-result-tile${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>)}
                       {[...winner.melds].reverse().map((meld, meldIndex) => (
                         <span className="combo-result-meld" aria-label={callNames[meld.kind]} key={meldIndex}>
                           {meld.tiles.map((tile, tileIndex) => tile === null || (meld.kind === "ankan" && (tileIndex === 0 || tileIndex === 3))
                             ? <span className="combo-result-back" aria-label="裏向きの牌" key={tileIndex} />
-                            : <span className="game-tile combo-result-tile" role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>)}
+                            : <span className={`game-tile combo-result-tile${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>)}
                         </span>
                       ))}
                     </div>
@@ -506,7 +509,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
           {room.privateRoom && <div className="info-block"><PrivateRoomInfo privateRoom={room.privateRoom} /></div>}
           <div className="info-block">
             <div className="info-title"><span>ドラ表示牌</span><span>DORA INDICATORS</span></div>
-            {game.honki && <p className="combo-remaining">{winds[Math.floor(game.honki.round / 4) % 4]}{game.honki.round % 4 + 1}局</p>}
+            {game.honki && <p className="combo-remaining">{winds[Math.floor(game.honki.round / room.capacity) % 4]}{game.honki.round % room.capacity + 1}局</p>}
             {game.match && <p className="combo-remaining">
               {winds[Math.floor(game.match.round / game.seats.length) % 4]}{game.match.round % game.seats.length + 1}局・{game.match.honba}本場
               {game.match.length === "east" ? "（東風戦）" : "（半荘戦）"}

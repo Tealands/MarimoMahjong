@@ -10,11 +10,11 @@ import { resumeKeyForWindow } from "./useLobby";
 
 describe("debug player sessions", () => {
   it("uses a separate resume key for each debug frame while preserving the normal key", () => {
-    const keys = [1, 2, 3, 4].map((player) => resumeKeyForWindow(`shigers-debug-player-${player}`));
+    const keys = [1, 2, 3, 4].map((player) => resumeKeyForWindow(`marimo-debug-player-${player}`));
     expect(new Set(keys).size).toBe(4);
     expect(keys).not.toContain(resumeKeyForWindow(""));
-    expect(resumeKeyForWindow("shigers-debug-player-5")).toBe("shigers-combo-resume");
-    expect(resumeKeyForWindow("")).toBe("shigers-combo-resume");
+    expect(resumeKeyForWindow("marimo-debug-player-5")).toBe("marimo-combo-resume");
+    expect(resumeKeyForWindow("")).toBe("marimo-combo-resume");
   });
 });
 
@@ -26,7 +26,7 @@ describe("saved names", () => {
 
   it("restores both names from local storage", () => {
     vi.stubGlobal("localStorage", {
-      getItem: (key: string) => key === "shigers-player-name" ? "Alice" : key === "shigers-room-name" ? "Table" : null,
+      getItem: (key: string) => key === "marimo-player-name" ? "Alice" : key === "marimo-room-name" ? "Table" : null,
     });
     const html = renderToStaticMarkup(createElement(App));
     expect(html).toContain('value="Alice"');
@@ -34,9 +34,9 @@ describe("saved names", () => {
   });
 
   it.each([1, 2, 3, 4])("defaults debug frame %i to its own player name", (player) => {
-    vi.stubGlobal("window", { name: `shigers-debug-player-${player}` });
+    vi.stubGlobal("window", { name: `marimo-debug-player-${player}` });
     vi.stubGlobal("localStorage", {
-      getItem: (key: string) => key === "shigers-player-name" ? "Alice" : null,
+      getItem: (key: string) => key === "marimo-player-name" ? "Alice" : null,
     });
     const html = renderToStaticMarkup(createElement(App));
     expect(html).toContain(`value="player${player}"`);
@@ -44,9 +44,9 @@ describe("saved names", () => {
   });
 
   it("restores a debug frame's saved name independently of the normal player name", () => {
-    vi.stubGlobal("window", { name: "shigers-debug-player-2" });
+    vi.stubGlobal("window", { name: "marimo-debug-player-2" });
     vi.stubGlobal("localStorage", {
-      getItem: (key: string) => key === "shigers-player-name-debug-2" ? "Bob" : key === "shigers-player-name" ? "Alice" : null,
+      getItem: (key: string) => key === "marimo-player-name-debug-2" ? "Bob" : key === "marimo-player-name" ? "Alice" : null,
     });
     const html = renderToStaticMarkup(createElement(App));
     expect(html).toContain('value="Bob"');
@@ -130,7 +130,7 @@ describe("lobby", () => {
   });
 
   it.each([
-    ["three", 3], ["combo", 2], ["honki", 4],
+    ["three", 3], ["combo", 2], ["honki", 3], ["honki", 4],
     ["stack", 3], ["stack", 4], ["raise", 3], ["raise", 4],
     ["open", 3], ["open", 4],
   ])("creates a %s room for %i players and enforces its capacity", (mode, capacity) => {
