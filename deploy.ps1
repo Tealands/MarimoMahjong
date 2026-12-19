@@ -233,12 +233,17 @@ try {
 
     Write-Host 'Creating Cloudflare Pages project if needed...' -ForegroundColor Cyan
     $createOutput = @(& $wranglerExecutable pages project create $PagesProject --production-branch main 2>&1)
+    $createExitCode = $LASTEXITCODE
     $createText = ($createOutput | Out-String)
     foreach ($line in $createOutput) {
         Write-Host $line
     }
-    if ($LASTEXITCODE -ne 0 -and $createText -notmatch '(?i)(already exists|has already been created)') {
+    $projectAlreadyExists = $createText -match '(?i)(already exists|has already been created|8000002)'
+    if ($createExitCode -ne 0 -and -not $projectAlreadyExists) {
         throw 'Cloudflare Pages project creation failed.'
+    }
+    if ($projectAlreadyExists) {
+        Write-Host "Cloudflare Pages project '$PagesProject' already exists. Continuing with deployment." -ForegroundColor Yellow
     }
 
     Write-Host 'Deploying shigers-mahjong-web to Cloudflare Pages...' -ForegroundColor Cyan

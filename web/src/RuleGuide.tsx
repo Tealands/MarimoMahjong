@@ -117,11 +117,12 @@ const SETTING_DETAILS: Record<keyof TableSettings, { title: string; text: string
   },
 };
 
-export default function RuleGuide({ mode, isSanma, settings, onToggle }: {
+export default function RuleGuide({ mode, isSanma, settings, onToggle, onUpdate }: {
   mode: ModeId;
   isSanma: boolean;
   settings: TableSettings;
   onToggle: (id: import("./tableSettings").BooleanSettingKey) => void;
+  onUpdate: <K extends keyof TableSettings>(id: K, value: TableSettings[K]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -169,15 +170,45 @@ export default function RuleGuide({ mode, isSanma, settings, onToggle }: {
           <strong>{modeInfo?.title ?? "通常麻雀"}</strong>
         </div>
 
-        <section className="rule-guide-section" aria-labelledby="rule-guide-game-title">
-          <h3 id="rule-guide-game-title">対局形式と点数</h3>
+        <section className="rule-guide-section" aria-labelledby="rule-guide-progress-title">
+          <h3 id="rule-guide-progress-title">対局進行</h3>
           <div className="rule-guide-grid">
-            {[SETTING_DETAILS.matchLength, SETTING_DETAILS.startingPoints, SETTING_DETAILS.simultaneousWin, SETTING_DETAILS.dealerTenpaiRepeat, SETTING_DETAILS.agariYame].map((detail) => (
-              <article className="rule-guide-card" key={detail.title}>
-                <h4>{detail.title}</h4>
-                <p>{detail.text}</p>
-              </article>
-            ))}
+            <article className="rule-guide-card rule-guide-setting-card">
+              <label>
+                <span className="rule-guide-setting-heading">
+                  <h4>{SETTING_DETAILS.simultaneousWin.title}</h4>
+                </span>
+                <select
+                  value={settings.simultaneousWin}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (value === "double" || value === "head") onUpdate("simultaneousWin", value);
+                  }}
+                >
+                  <option value="double">ダブロン・トリロン</option>
+                  <option value="head">頭ハネ</option>
+                </select>
+                <p>{SETTING_DETAILS.simultaneousWin.text}</p>
+              </label>
+            </article>
+            <article className="rule-guide-card rule-guide-setting-card">
+              <label>
+                <span className="rule-guide-setting-heading">
+                  <h4>{SETTING_DETAILS.dealerTenpaiRepeat.title}</h4>
+                  <input type="checkbox" checked={settings.dealerTenpaiRepeat} onChange={() => onToggle("dealerTenpaiRepeat")} />
+                </span>
+                <p>{SETTING_DETAILS.dealerTenpaiRepeat.text}</p>
+              </label>
+            </article>
+            <article className="rule-guide-card rule-guide-setting-card">
+              <label>
+                <span className="rule-guide-setting-heading">
+                  <h4>{SETTING_DETAILS.agariYame.title}</h4>
+                  <input type="checkbox" checked={settings.agariYame} onChange={() => onToggle("agariYame")} />
+                </span>
+                <p>{SETTING_DETAILS.agariYame.text}</p>
+              </label>
+            </article>
           </div>
         </section>
 
@@ -198,30 +229,6 @@ export default function RuleGuide({ mode, isSanma, settings, onToggle }: {
                   </span>
                   <p>{SETTING_DETAILS[setting.id].text}</p>
                 </label>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="rule-guide-section" aria-labelledby="rule-guide-common-title">
-          <h3 id="rule-guide-common-title">共通ルール</h3>
-          <div className="rule-guide-grid">
-            {[SETTING_DETAILS.timeLimitEnabled, SETTING_DETAILS.playerChat, SETTING_DETAILS.spectatorChat].map((detail) => (
-              <article className="rule-guide-card" key={detail.title}>
-                <h4>{detail.title}</h4>
-                <p>{detail.text}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="rule-guide-section" aria-labelledby="rule-guide-modes-title">
-          <h3 id="rule-guide-modes-title">ゲームモード</h3>
-          <div className="rule-guide-grid">
-            {selectableModes.map((item) => (
-              <article className={`rule-guide-card ${item.id === mode ? "selected" : ""}`} key={item.id}>
-                <h4>{item.title}</h4>
-                <p>{item.description}</p>
               </article>
             ))}
           </div>

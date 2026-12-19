@@ -268,6 +268,7 @@ function App() {
               isSanma={isSanma}
               settings={settings}
               onToggle={toggleSetting}
+              onUpdate={(key, value) => setSettings((current) => ({ ...current, [key]: value }))}
             />
           </div>
         </div>
