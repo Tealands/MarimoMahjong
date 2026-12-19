@@ -117,7 +117,8 @@ Cloudflareへサーバーとフロントエンドをまとめてデプロイす�
 ```
 
 未ログインの場合はWranglerのデバイス認証を案内します。デプロイ完了後、Worker URLと
-Cloudflare PagesのURLをターミナルに表示します。
+Cloudflare PagesのURLをターミナルに表示します。最新の公開URLは
+[デプロイ公開URL](./docs/deploy.md)に記録されます。
 
 サーバーのみをデプロイする場合:
 

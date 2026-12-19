@@ -260,6 +260,67 @@ h2 { margin: 0; font: 500 23px "Noto Serif JP", serif; letter-spacing: 0.06em; }
 .create-button:not(:disabled) { cursor: pointer; }
 
 .settings-section { padding: 10px 0 27px; }
+.settings-heading-actions { display: flex; align-items: center; gap: 12px; }
+.rule-guide-trigger {
+  padding: 8px 10px;
+  border: 1px solid rgba(183, 215, 158, 0.42);
+  background: transparent;
+  color: var(--green);
+  font-size: 10px;
+  cursor: pointer;
+}
+.rule-guide-dialog {
+  width: min(760px, calc(100% - 32px));
+  max-height: min(820px, calc(100vh - 48px));
+  padding: 24px;
+  border: 1px solid rgba(183, 215, 158, 0.35);
+  background: #172321;
+  color: #e8eee8;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.55);
+  overflow-y: auto;
+}
+.rule-guide-dialog::backdrop { background: rgba(5, 12, 10, 0.78); backdrop-filter: blur(4px); }
+.rule-guide-header { display: flex; align-items: center; justify-content: space-between; }
+.rule-guide-header .eyebrow { margin: 0 0 7px; }
+.rule-guide-close {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: #e8eee8;
+  font-size: 22px;
+  cursor: pointer;
+}
+.rule-guide-selected {
+  display: flex;
+  justify-content: space-between;
+  margin: 18px 0 6px;
+  padding: 12px 14px;
+  border-left: 2px solid var(--green);
+  background: rgba(183, 215, 158, 0.07);
+  color: #aeb9b0;
+  font-size: 12px;
+}
+.rule-guide-selected strong { color: #edf1e9; }
+.rule-guide-section { margin-top: 22px; }
+.rule-guide-section h3 {
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  color: #dce5dc;
+  font: 500 14px "Noto Serif JP", serif;
+}
+.rule-guide-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.rule-guide-card {
+  min-width: 0;
+  padding: 12px 13px;
+  border: 1px solid var(--line);
+  background: rgba(226, 238, 224, 0.025);
+}
+.rule-guide-card.selected { border-color: rgba(183, 215, 158, 0.55); }
+.rule-guide-card h4 { margin: 0 0 6px; color: var(--green); font-size: 12px; }
+.rule-guide-card p { margin: 0; color: #a5b2aa; font-size: 10px; line-height: 1.8; }
+.rule-guide-note { margin: 20px 0 0; color: #718078; font-size: 10px; }
 .settings-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .setting-row {
   display: flex;
@@ -375,6 +436,8 @@ footer {
   .halo-two { width: 168px; height: 168px; }
   .hero-tile { width: 76px; height: 105px; }
   .section-note { display: none; }
+  .rule-guide-grid { grid-template-columns: 1fr; }
+  .rule-guide-dialog { width: calc(100% - 24px); max-height: calc(100vh - 24px); padding: 18px; }
   .mode-grid { grid-template-columns: repeat(2, 1fr); }
   .settings-grid { grid-template-columns: repeat(2, 1fr); }
   .mode-card { min-height: 155px; padding: 14px; }

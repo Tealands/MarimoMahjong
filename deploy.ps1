@@ -7,6 +7,67 @@ param(
 
 $ErrorActionPreference = 'Continue'
 
+function Update-DeployDocument {
+    param(
+        [string]$WorkerUrl,
+        [string]$WebUrl
+    )
+
+    $deployDocument = Join-Path $PSScriptRoot 'docs\deploy.md'
+    $existingWorkerUrl = ''
+    $existingWebUrl = ''
+
+    if (Test-Path $deployDocument -PathType Leaf) {
+        $existingDocument = Get-Content $deployDocument -Raw
+        $workerMatch = [regex]::Match(
+            $existingDocument,
+            '(?im)^- Worker(?: \([^)]*\))?:\s*(https://[^\s]+)'
+        )
+        $webMatch = [regex]::Match(
+            $existingDocument,
+            '(?im)^- Web(?: \([^)]*\))?:\s*(https://[^\s]+)'
+        )
+        if ($workerMatch.Success) {
+            $existingWorkerUrl = $workerMatch.Groups[1].Value.TrimEnd('/')
+        }
+        if ($webMatch.Success) {
+            $existingWebUrl = $webMatch.Groups[1].Value.TrimEnd('/')
+        }
+    }
+
+    if (-not $WorkerUrl) {
+        $WorkerUrl = $existingWorkerUrl
+    }
+    if (-not $WebUrl) {
+        $WebUrl = $existingWebUrl
+    }
+
+    $WorkerUrl = $WorkerUrl.TrimEnd('/')
+    $WebUrl = $WebUrl.TrimEnd('/')
+    $updatedAt = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+    $workerUrlText = 'Not set'
+    if ($WorkerUrl) {
+        $workerUrlText = $WorkerUrl
+    }
+    $webUrlText = 'Not set'
+    if ($WebUrl) {
+        $webUrlText = $WebUrl
+    }
+
+    $lines = @(
+        '# Deploy Public URLs',
+        '',
+        'This file contains only the latest public deployment URLs.',
+        '',
+        "- Updated at: $updatedAt",
+        "- Worker (Cloudflare Workers): $workerUrlText",
+        "- Web (Cloudflare Pages): $webUrlText"
+    )
+
+    Set-Content -Path $deployDocument -Value ($lines -join "`r`n") -Encoding UTF8
+    Write-Host "Updated deploy URLs: $deployDocument" -ForegroundColor Green
+}
+
 function Invoke-GitCommitAndPush {
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
         throw 'git was not found. Install Git first.'
@@ -128,6 +189,7 @@ finally {
 }
 
 if ($ServerOnly) {
+    Update-DeployDocument -WorkerUrl $workerUrl
     Invoke-GitCommitAndPush
 
     exit 0
@@ -196,12 +258,14 @@ try {
         [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
     )
     if ($pagesUrlMatch.Success) {
+        $pagesUrl = $pagesUrlMatch.Value.TrimEnd('/')
         Write-Host ''
-        Write-Host "Web URL: $($pagesUrlMatch.Value.TrimEnd('/'))" -ForegroundColor Green
+        Write-Host "Web URL: $pagesUrl" -ForegroundColor Green
     }
     else {
+        $pagesUrl = "https://$PagesProject.pages.dev"
         Write-Host ''
-        Write-Host "Pages project deployed: https://$PagesProject.pages.dev" -ForegroundColor Green
+        Write-Host "Pages project deployed: $pagesUrl" -ForegroundColor Green
     }
 }
 finally {
@@ -209,4 +273,5 @@ finally {
     Pop-Location
 }
 
+Update-DeployDocument -WorkerUrl $workerUrl -WebUrl $pagesUrl
 Invoke-GitCommitAndPush

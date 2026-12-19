@@ -11,6 +11,7 @@ import { startBgm, type BgmScene } from "./bgm";
 import AudioSettings from "./AudioSettings";
 import ChatPanel from "./ChatPanel";
 import PublicRoomItem from "./PublicRoomItem";
+import RuleGuide from "./RuleGuide";
 import { useBrowserDevice } from "./device";
 import { ROOM_PASSWORD_MAX_LENGTH } from "./privateRoom";
 import {
@@ -256,7 +257,10 @@ function App() {
             <p className="eyebrow">TABLE SETTINGS</p>
             <h2 id="settings-title">卓設定</h2>
           </div>
-          <p className="section-note">途中流局は初期設定で有効</p>
+          <div className="settings-heading-actions">
+            <p className="section-note">途中流局は初期設定で有効</p>
+            <RuleGuide mode={selectedMode} isSanma={isSanma} />
+          </div>
         </div>
         <div className="settings-grid">
           {TABLE_SETTING_DEFS.filter(
