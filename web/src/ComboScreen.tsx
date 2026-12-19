@@ -293,7 +293,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
               const position = boardPositions[(index - selectedSeat + boardPositions.length) % boardPositions.length];
               return (
                 <div className={`combo-melds combo-melds-${position}`} key={index} aria-label={`${winds[index]}家の副露${seat.kita ? `・抜き北${seat.kita}枚` : ""}`}>
-                  {seat.melds.map((meld, meldIndex) => (
+                  {[...seat.melds].reverse().map((meld, meldIndex) => (
                     <div className="combo-meld" key={meldIndex} aria-label={`${callNames[meld.kind]}${meld.from === null ? "" : `（${winds[meld.from]}家から）`}`}>
                       {meld.tiles.map((tile, tileIndex) => (
                         tile === null || (meld.kind === "ankan" && (tileIndex === 0 || tileIndex === 3))
@@ -306,7 +306,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                   ))}
                   {seat.kita > 0 && (
                     <div className="combo-meld combo-kita" aria-label={`${winds[index]}家の抜き北`}>
-                      {Array.from({ length: seat.kita }, (_, kitaIndex) => (
+                      {Array.from({ length: seat.kita }, (_, offset) => seat.kita - offset - 1).map((kitaIndex) => (
                         <span className="game-tile combo-meld-tile" role="img" aria-label="北（抜き北）" key={kitaIndex}><TileFace tile={tileData(30)} /></span>
                       ))}
                     </div>
@@ -487,7 +487,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                     )}
                     <div className="combo-result-hand" aria-label={`${winds[index]}家の和了手牌`}>
                       {tiles.map((tile, tileIndex) => <span className="game-tile combo-result-tile" role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>)}
-                      {winner.melds.map((meld, meldIndex) => (
+                      {[...winner.melds].reverse().map((meld, meldIndex) => (
                         <span className="combo-result-meld" aria-label={callNames[meld.kind]} key={meldIndex}>
                           {meld.tiles.map((tile, tileIndex) => tile === null || (meld.kind === "ankan" && (tileIndex === 0 || tileIndex === 3))
                             ? <span className="combo-result-back" aria-label="裏向きの牌" key={tileIndex} />
