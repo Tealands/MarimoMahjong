@@ -11,6 +11,38 @@ const SETTING_DETAILS: Record<keyof TableSettings, { title: string; text: string
     title: "持ち点",
     text: "対局開始時の持ち点です。10,000点以上100,000点以下を1,000点単位で設定できます。",
   },
+  umaTop: {
+    title: "ウマ（1位）",
+    text: "最終順位の1位に加算または減算するウマです。",
+  },
+  umaSecond: {
+    title: "ウマ（2位）",
+    text: "最終順位の2位に加算または減算するウマです。",
+  },
+  umaThird: {
+    title: "ウマ（3位）",
+    text: "最終順位の3位に加算または減算するウマです。",
+  },
+  umaFourth: {
+    title: "ウマ（4位）",
+    text: "最終順位の4位に加算または減算するウマです。",
+  },
+  oka: {
+    title: "オカ",
+    text: "開始持ち点を基準にして順位精算へ加算する持ち点基準です。",
+  },
+  yakitoriEnabled: {
+    title: "焼き鳥",
+    text: "半荘終了まで和了を1回も作れなかった人へ罰符を加算します。",
+  },
+  yakitoriPenalty: {
+    title: "焼き鳥罰符",
+    text: "焼き鳥に指定されたとき支払う罰符です。",
+  },
+  simultaneousWin: {
+    title: "ダブロン・頭ハネ",
+    text: "複数の和了者がある場合、ダブロン・トリロンを認めるか、捨て牌に最も近い席を頭ハネするかを選べます。",
+  },
   redFives: {
     title: "赤ドラ",
     text: "5萬・5筒・5索から各1枚を赤牌に置き換えます。三人麻雀では赤五筒・赤五索を採用します。",
@@ -102,7 +134,7 @@ export default function RuleGuide({ mode, isSanma, settings, onToggle }: {
     if (!open && element.open) element.close();
   }, [open]);
 
-  const displayedSettings = TABLE_SETTING_DEFS.filter((setting) => !setting.sanmaOnly || isSanma);
+  const displayedSettings = TABLE_SETTING_DEFS.filter((setting) => setting.detailedOnly && (!setting.sanmaOnly || isSanma));
 
   return (
     <>
@@ -140,7 +172,7 @@ export default function RuleGuide({ mode, isSanma, settings, onToggle }: {
         <section className="rule-guide-section" aria-labelledby="rule-guide-game-title">
           <h3 id="rule-guide-game-title">対局形式と点数</h3>
           <div className="rule-guide-grid">
-            {[SETTING_DETAILS.matchLength, SETTING_DETAILS.startingPoints, SETTING_DETAILS.dealerTenpaiRepeat, SETTING_DETAILS.agariYame].map((detail) => (
+            {[SETTING_DETAILS.matchLength, SETTING_DETAILS.startingPoints, SETTING_DETAILS.simultaneousWin, SETTING_DETAILS.dealerTenpaiRepeat, SETTING_DETAILS.agariYame].map((detail) => (
               <article className="rule-guide-card" key={detail.title}>
                 <h4>{detail.title}</h4>
                 <p>{detail.text}</p>

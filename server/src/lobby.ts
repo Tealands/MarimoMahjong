@@ -45,6 +45,7 @@ const settingKeys = [
   "kuikaeEnabled", "localYakuEnabled",
   "dealerTenpaiRepeat", "agariYame",
   "timeLimitEnabled",
+  "yakitoriEnabled",
 ] as const;
 
 function validName(value: unknown): value is string {
@@ -56,9 +57,12 @@ function validSettings(value: unknown): value is TableSettings {
   const settings = value as Record<string, unknown>;
   const validChat = (permission: unknown): permission is ChatPermission =>
     permission === "send" || permission === "view" || permission === "none";
-  return Object.keys(settings).length === settingKeys.length + 5 &&
+  return Object.keys(settings).length === settingKeys.length + 12 &&
     settingKeys.every((key) => typeof settings[key] === "boolean") &&
     (settings.matchLength === "east" || settings.matchLength === "half") &&
+    (settings.simultaneousWin === "double" || settings.simultaneousWin === "head") &&
+    ["umaTop", "umaSecond", "umaThird", "umaFourth", "oka", "yakitoriPenalty"].every((key) =>
+      typeof settings[key] === "number" && Number.isFinite(settings[key])) &&
     typeof settings.startingPoints === "number" && Number.isInteger(settings.startingPoints) &&
     settings.startingPoints >= 10000 && settings.startingPoints <= 100000 && settings.startingPoints % 1000 === 0 &&
     typeof settings.timeLimitSeconds === "number" && Number.isInteger(settings.timeLimitSeconds) &&
@@ -395,6 +399,13 @@ export class Lobby {
       dealerTenpaiRepeat: room.settings.dealerTenpaiRepeat,
       agariYame: room.settings.agariYame,
       bust: room.settings.bust,
+      umaTop: room.settings.umaTop,
+      umaSecond: room.settings.umaSecond,
+      umaThird: room.settings.umaThird,
+      umaFourth: room.settings.umaFourth,
+      oka: room.settings.oka,
+      yakitoriEnabled: room.settings.yakitoriEnabled,
+      yakitoriPenalty: room.settings.yakitoriPenalty,
       round: 0,
       honba: 0,
       riichiPot: 0,
@@ -610,6 +621,7 @@ export class Lobby {
         openRiichiYakuman: room.settings.openRiichiYakuman,
         kuikaeEnabled: room.settings.kuikaeEnabled,
         localYakuEnabled: room.settings.localYakuEnabled,
+        simultaneousWin: room.settings.simultaneousWin,
       },
       honki, stacked, match, seatPlayers);
   }
@@ -675,6 +687,7 @@ export class Lobby {
         openRiichiYakuman: room.settings.openRiichiYakuman,
         kuikaeEnabled: room.settings.kuikaeEnabled,
         localYakuEnabled: room.settings.localYakuEnabled,
+        simultaneousWin: room.settings.simultaneousWin,
       },
       { round: view.honki.round + (rotate ? 1 : 0), scores, revision: view.revision + 1,
         openTanyao: room.settings.openTanyao, ippatsuUradora: room.settings.ippatsuUradora }));

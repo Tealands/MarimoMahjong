@@ -175,7 +175,7 @@ function riggedShuffle(hands: number[][], drawn: number, nextDraws: number[] = [
 }
 
 function riggedGame(hands: number[][], drawn: number, nextDraws: number[] = [], deadTiles?: number[], abortiveDraws = false,
-  options?: { openRiichi: boolean; openRiichiYakuman: boolean }): ComboGame {
+  options?: { openRiichi: boolean; openRiichiYakuman: boolean; simultaneousWin?: "double" | "head" }): ComboGame {
   const moves = riggedShuffle(hands, drawn, nextDraws, deadTiles);
   return new ComboGame(players, true, () => moves.shift()!, abortiveDraws, undefined, options);
 }
@@ -533,6 +533,16 @@ describe("winning hands and riichi", () => {
     chooseCall(game, "b", 2, "ron");
     expect(game.view("a", []).result).toEqual({ kind: "ron", winners: [1, 2], from: 0, tile: 31 });
     expect(game.view("a", []).seats[2].hand).toEqual(other);
+  });
+
+  it("applies head hane when configured", () => {
+    const other = [3, 4, 5, 12, 13, 14, 21, 22, 23, 28, 28, 28, 31];
+    const game = riggedGame([[31], ready, other, []], 7, [], undefined, false,
+      { openRiichi: false, openRiichiYakuman: false, simultaneousWin: "head" });
+    expect(game.discard("a", game.view("a", []).seats[0].hand!.indexOf(31), 0, false)).toBeUndefined();
+    chooseCall(game, "a", 1, "ron");
+    chooseCall(game, "b", 2, "ron");
+    expect(game.view("a", []).result).toEqual({ kind: "ron", winners: [1], from: 0, tile: 31 });
   });
 
   it("allows ron on the final discarded tile", () => {

@@ -273,7 +273,7 @@ function App() {
         </div>
         <div className="settings-grid">
           {TABLE_SETTING_DEFS.filter(
-            (def) => !def.sanmaOnly || isSanma,
+            (def) => !def.detailedOnly && (!def.sanmaOnly || isSanma),
           ).map((def) => (
             <label className="setting-row" key={def.id}>
               <input
@@ -301,6 +301,44 @@ function App() {
           <label>持ち点
             <input type="number" min="10000" max="100000" step="1000" value={settings.startingPoints}
               onChange={(event) => setSettings((current) => ({ ...current, startingPoints: Number(event.target.value) }))} />
+          </label>
+          <label>ウマ（1位 / 2位）
+            <span className="uma-inputs">
+              <input type="number" step="1" value={settings.umaTop} aria-label="1位のウマ"
+                onChange={(event) => setSettings((current) => ({ ...current, umaTop: Number(event.target.value) }))} />
+              <input type="number" step="1" value={settings.umaSecond} aria-label="2位のウマ"
+                onChange={(event) => setSettings((current) => ({ ...current, umaSecond: Number(event.target.value) }))} />
+            </span>
+          </label>
+          <label>ウマ（3位 / 4位）
+            <span className="uma-inputs">
+              <input type="number" step="1" value={settings.umaThird} aria-label="3位のウマ"
+                onChange={(event) => setSettings((current) => ({ ...current, umaThird: Number(event.target.value) }))} />
+              <input type="number" step="1" value={settings.umaFourth} aria-label="4位のウマ"
+                onChange={(event) => setSettings((current) => ({ ...current, umaFourth: Number(event.target.value) }))} />
+            </span>
+          </label>
+          <label>オカ（持ち点基準）
+            <input type="number" min="0" max="100000" step="1000" value={settings.oka}
+              onChange={(event) => setSettings((current) => ({ ...current, oka: Number(event.target.value) }))} />
+          </label>
+          <label className="match-setting-check">
+            <input type="checkbox" checked={settings.yakitoriEnabled}
+              onChange={() => toggleSetting("yakitoriEnabled")} />
+            焼き鳥あり
+          </label>
+          {settings.yakitoriEnabled && <label>焼き鳥罰符
+            <input type="number" min="0" max="10000" step="100" value={settings.yakitoriPenalty}
+              onChange={(event) => setSettings((current) => ({ ...current, yakitoriPenalty: Number(event.target.value) }))} />
+          </label>}
+          <label>和了が複数ある場合
+            <select value={settings.simultaneousWin} onChange={(event) => {
+              const value = event.target.value;
+              if (value === "double" || value === "head") setSettings((current) => ({ ...current, simultaneousWin: value }));
+            }}>
+              <option value="double">ダブロン・トリロン</option>
+              <option value="head">頭ハネ</option>
+            </select>
           </label>
           {!validStartingPoints && <span role="alert">持ち点は10,000〜100,000の1,000点単位で入力してください。</span>}
           {isSanma && <label className="match-setting-check">

@@ -43,7 +43,9 @@ type PendingCalls = {
 type SelfKan = { kind: "ankan" | "kakan"; tile: number };
 type AbortiveDraw = { reason: "nineTerminals" | "fourRiichi" | "fourWinds" | "fourKans"; seat: number | null };
 export type MatchState = Pick<TableSettings,
-  "matchLength" | "startingPoints" | "sanmaTsumoLoss" | "dealerTenpaiRepeat" | "agariYame" | "bust"> & {
+  "matchLength" | "startingPoints" | "sanmaTsumoLoss" | "dealerTenpaiRepeat" | "agariYame" | "bust"> &
+  Partial<Pick<TableSettings,
+    "umaTop" | "umaSecond" | "umaThird" | "umaFourth" | "oka" | "yakitoriEnabled" | "yakitoriPenalty">> & {
   round: number;
   honba: number;
   riichiPot: number;
@@ -160,8 +162,8 @@ export class ComboGame {
     randomIndex = randomBelow,
     private readonly abortiveDraws = false,
     private readonly normal?: { kita: boolean; openTanyao?: boolean; raise?: boolean; open?: boolean },
-    private readonly options: { openRiichi: boolean; openRiichiYakuman: boolean; kuikaeEnabled?: boolean; localYakuEnabled?: boolean } =
-      { openRiichi: false, openRiichiYakuman: false, kuikaeEnabled: false, localYakuEnabled: false },
+    private readonly options: { openRiichi: boolean; openRiichiYakuman: boolean; kuikaeEnabled?: boolean; localYakuEnabled?: boolean; simultaneousWin?: "double" | "head" } =
+      { openRiichi: false, openRiichiYakuman: false, kuikaeEnabled: false, localYakuEnabled: false, simultaneousWin: "double" },
     honki?: { round: number; scores: number[]; revision: number; openTanyao: boolean; ippatsuUradora: boolean },
     stacked?: { hands: number[][]; liveWall: number[]; deadWall: number[] },
     private readonly match?: MatchState,
@@ -710,6 +712,12 @@ export class ComboGame {
     const pending = this.pending!;
     const calls = [...pending.responses].filter((entry): entry is [number, CallOption] => entry[1] !== null);
     let winners = calls.filter(([, choice]) => choice.kind === "ron").map(([seat]) => seat);
+    if (this.options.simultaneousWin === "head" && winners.length) {
+      winners.sort((a, b) =>
+        (a - pending.from + this.seats.length) % this.seats.length -
+        (b - pending.from + this.seats.length) % this.seats.length);
+      winners = [winners[0]];
+    }
     if (this.honki) winners.sort((a, b) => (a - pending.from + 4) % 4 - (b - pending.from + 4) % 4);
     if (winners.length) {
       this.pending = null;
