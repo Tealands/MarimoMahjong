@@ -1,5 +1,5 @@
 param(
-    [string]$PagesProject = 'marimo-mahjong-web',
+    [string]$PagesProject = 'shigers-mahjong-web',
     [switch]$ServerOnly,
     [switch]$WebOnly,
     [string]$WorkerUrl
@@ -149,7 +149,7 @@ try {
     }
 
     if (-not $WebOnly) {
-        Write-Host 'Deploying marimo-mahjong-server...' -ForegroundColor Cyan
+        Write-Host 'Deploying shigers-mahjong-server...' -ForegroundColor Cyan
         $deployOutput = @(& npm.cmd run deploy 2>&1)
         $deployExitCode = $LASTEXITCODE
 
@@ -224,7 +224,7 @@ try {
         }
     }
 
-    Write-Host 'Building marimo-mahjong-web...' -ForegroundColor Cyan
+    Write-Host 'Building shigers-mahjong-web...' -ForegroundColor Cyan
     $env:VITE_LOBBY_WS_URL = $workerSocketUrl
     & npm.cmd run build
     if ($LASTEXITCODE -ne 0) {
@@ -246,7 +246,7 @@ try {
         Write-Host "Cloudflare Pages project '$PagesProject' already exists. Continuing with deployment." -ForegroundColor Yellow
     }
 
-    Write-Host 'Deploying marimo-mahjong-web to Cloudflare Pages...' -ForegroundColor Cyan
+    Write-Host 'Deploying shigers-mahjong-web to Cloudflare Pages...' -ForegroundColor Cyan
     $pagesOutput = @(& $wranglerExecutable pages deploy dist --project-name $PagesProject --branch main 2>&1)
     $pagesExitCode = $LASTEXITCODE
     foreach ($line in $pagesOutput) {

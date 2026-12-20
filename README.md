@@ -131,7 +131,7 @@ Cloudflare PagesのURLをターミナルに表示します。最新の公開URL�
 フロントエンドのみをデプロイする場合は、デプロイ済みWorker URLを指定します。
 
 ```powershell
-.\deploy.ps1 -WebOnly -WorkerUrl "https://marimo-mahjong-server.hachio0525.workers.dev"
+.\deploy.ps1 -WebOnly -WorkerUrl "https://shigers-mahjong-server.hachio0525.workers.dev"
 ```
 
 ## 素材

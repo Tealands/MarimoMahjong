@@ -57,6 +57,22 @@ function passCalls(game: ComboGame): void {
 }
 
 describe("call priority", () => {
+  it("places a pon called from the opposite seat at the middle in three-player mahjong", () => {
+    const game = gameWithHands([[9, 9], [], []], 26);
+    game["turn"] = 2;
+    game["seats"][2].drawn = 9;
+    const discard = game.view("c", []);
+    expect(game.discard("c", 13, discard.revision, false)).toBeUndefined();
+    expect(game.view("c", []).seats[2].river).toEqual([{ tile: 9, tsumoCut: true, called: false }]);
+
+    const oppositePon = game.view("a", []);
+    const oppositePonChoice = oppositePon.calls!.options[0].choices.findIndex((choice) => choice.kind === "pon");
+    expect(oppositePonChoice).toBeGreaterThanOrEqual(0);
+    expect(game.respond("a", 0, oppositePonChoice, oppositePon.revision, false)).toBeUndefined();
+    expect(game.view("c", []).seats[0].melds[0]).toEqual({ kind: "pon", tiles: [9, 9, 9], from: 2, calledIndex: 1 });
+    expect(game.view("c", []).seats[2].river).toEqual([{ tile: 9, tsumoCut: true, called: true }]);
+  });
+
   it("waits for another player to decide ron after a pon in three-player mahjong", () => {
     const ronHand = [10, 11, 0, 0, 0, 18, 19, 20, 27, 27, 27, 28, 28];
     const game = gameWithHands([[9], [9, 9], ronHand], 26);

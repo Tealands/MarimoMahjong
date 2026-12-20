@@ -19,6 +19,7 @@ type Seat = {
   drawn: number | null;
   discards: number[];
   discardHistory: number[];
+  river: { tile: number; tsumoCut: boolean; called: boolean }[];
   melds: Meld[];
   forbidden: number[];
   riichi: boolean;
@@ -76,6 +77,7 @@ export interface ComboView {
     handCount: number;
     hasDrawn: boolean;
     discards: number[];
+    river: { tile: number; tsumoCut: boolean; called: boolean }[];
     melds: { kind: Meld["kind"]; tiles: (number | null)[]; from: number | null; calledIndex: number | null }[];
     forbidden: number[];
     riichi: boolean;
@@ -189,6 +191,7 @@ export class ComboGame {
         drawn: null,
         discards: [],
         discardHistory: [],
+        river: [],
         melds: [],
         forbidden: [],
         riichi: false,
@@ -226,6 +229,7 @@ export class ComboGame {
         drawn: null,
         discards: [],
         discardHistory: [],
+        river: [],
         melds: [],
         forbidden: [],
         riichi: false,
@@ -265,7 +269,8 @@ export class ComboGame {
     }
     if (seat.riichi && index !== seat.hand.length) return "リーチ後はツモ牌を捨ててください。";
     if (riichi && !this.riichiOptions().includes(index)) return "その牌ではリーチできません。";
-    const discarded = index === seat.hand.length ? seat.drawn! : seat.hand[index];
+    const tsumoCut = index === seat.hand.length;
+    const discarded = tsumoCut ? seat.drawn! : seat.hand[index];
     const revealedIndex = seat.revealed.indexOf(discarded);
     if (revealedIndex >= 0) seat.revealed.splice(revealedIndex, 1);
     if (seat.forbidden.includes(tileType(discarded))) return "鳴いた直後にその牌は捨てられません。";
@@ -281,6 +286,7 @@ export class ComboGame {
     if (!seat.riichi) seat.missedRon = false;
     seat.discards.push(discarded);
     seat.discardHistory.push(tileType(discarded));
+    seat.river.push({ tile: discarded, tsumoCut, called: false });
     if (riichi) {
       seat.riichi = true;
       seat.openRiichi = openRiichi;
@@ -543,6 +549,7 @@ export class ComboGame {
           handCount: seat.hand.length,
           hasDrawn: seat.drawn !== null,
           discards: [...seat.discards],
+          river: seat.river.map((entry) => ({ ...entry })),
           melds: seat.melds.map((meld) => ({
             ...meld,
             tiles: meld.tiles.map((tile, tileIndex) =>
@@ -759,6 +766,10 @@ export class ComboGame {
           this.honki.deposits[pending.from] = 0;
         }
       }
+      if (!pending.kan) {
+        const riverTile = from.river.at(-1);
+        if (riverTile) riverTile.called = true;
+      }
       this.result = { kind: "ron", winners, from: pending.from, tile: pending.tile };
       if (!this.honki) {
         winners.forEach((seatIndex, index) => {
@@ -792,9 +803,13 @@ export class ComboGame {
     const from = this.seats[pending.from];
     if (from.riichiDiscard === from.discards.length - 1) from.riichiDiscard = null;
     from.discards.pop();
+    const riverTile = from.river.at(-1);
+    if (riverTile) riverTile.called = true;
     tiles.sort(sortTiles);
     const distance = (pending.from - seatIndex + this.seats.length) % this.seats.length;
-    const calledIndex = distance === this.seats.length - 1 ? 0 : this.seats.length === 4 && distance === 2 ? 1 : tiles.length;
+    const calledIndex = this.seats.length === 3
+      ? distance === 2 ? 1 : tiles.length
+      : distance === this.seats.length - 1 ? 0 : this.seats.length === 4 && distance === 2 ? 1 : tiles.length;
     tiles.splice(calledIndex, 0, pending.tile);
     if (choice.kind === "ron") throw new Error("Ron was not resolved");
     seat.melds.push({ kind: choice.kind, tiles, from: pending.from, calledIndex });

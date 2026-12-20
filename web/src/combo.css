@@ -50,6 +50,8 @@ button.player-wind:focus-visible { outline: 2px solid #d3e6c6; outline-offset: 2
 .combo-board .discard-row { grid-template-columns: repeat(6, 2.5cqw); gap: .25cqw; }
 .combo-board .discard-tile { width: 2.5cqw; height: 3.2cqw; }
 .combo-board .combo-riichi-discard { transform: rotate(-90deg) scale(.8); }
+.combo-board .combo-tsumo-cut-discard { border: 2px solid #69aef5; box-shadow: inset 0 0 0 1px #d9efff, 0 .35cqw 0 #b5b4a1; }
+.combo-board .combo-called-discard { opacity: .35; filter: saturate(.7); }
 .combo-riichi-stick { padding: .2cqw .6cqw; border: 1px solid #e4dec7; background: #f0eddd; color: #a63a30; font-size: clamp(6px, 1cqw, 10px); }
 .combo-result { margin-top: 16px; padding: 18px; border: 1px solid var(--line); background: #15241f; }
 .combo-result p { color: #d3e6c6; font-size: 12px; }

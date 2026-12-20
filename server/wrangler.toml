@@ -1,4 +1,4 @@
-name = "marimo-mahjong-server"
+name = "shigers-mahjong-server"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 

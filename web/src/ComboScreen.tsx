@@ -354,9 +354,9 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
               const position = boardPositions[(index - selectedSeat + boardPositions.length) % boardPositions.length];
               return (
                 <div className={`discard-row discard-${position}`} key={index} aria-label={`${winds[index]}家の捨て牌`}>
-                  {seat.discards.map((tile, tileIndex) => {
-                    const face = tileData(tile);
-                    return <span className={`game-tile discard-tile${seat.riichiDiscard === tileIndex ? " combo-riichi-discard" : ""}${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={`${face.label}${seat.riichiDiscard === tileIndex ? "（リーチ宣言牌）" : ""}`} key={tileIndex}><TileFace tile={face} /></span>;
+                  {seat.river.map((discard, tileIndex) => {
+                    const face = tileData(discard.tile);
+                    return <span className={`game-tile discard-tile${seat.riichiDiscard === tileIndex ? " combo-riichi-discard" : ""}${discard.tsumoCut ? " combo-tsumo-cut-discard" : ""}${discard.called ? " combo-called-discard" : ""}${doraTile(discard.tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={`${face.label}${seat.riichiDiscard === tileIndex ? "（リーチ宣言牌）" : ""}${discard.tsumoCut ? "（ツモ切り）" : ""}${discard.called ? "（鳴かれた牌）" : ""}`} key={tileIndex}><TileFace tile={face} /></span>;
                   })}
                 </div>
               );
