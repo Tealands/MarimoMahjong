@@ -70,6 +70,13 @@ function validSettings(value: unknown): value is TableSettings {
     validChat(settings.playerChat) && validChat(settings.spectatorChat);
 }
 
+export function randomLobbySeatIndex(limit: number): number {
+  const max = 0x100000000 - (0x100000000 % limit);
+  const value = new Uint32Array(1);
+  do crypto.getRandomValues(value); while (value[0] >= max);
+  return value[0] % limit;
+}
+
 export class Lobby {
   private readonly players = new Map<string, Player>();
   private readonly rooms = new Map<string, Room>();
@@ -84,7 +91,7 @@ export class Lobby {
   private readonly disconnectTimes = new Map<string, number>();
   private readonly timers = new Map<string, { game: ComboGame; decision: object | string; deadline: number; pauseUntil: number | null }>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(private readonly now: () => number = Date.now, private readonly randomIndex: (limit: number) => number = () => 0) {}
 
   private syncTimers(): void {
     for (const room of this.rooms.values()) {
@@ -390,6 +397,16 @@ export class Lobby {
     if (room.mode !== "combo" && room.mode !== "stack" && room.mode !== "three" && room.mode !== "four" && room.mode !== "raise" && room.mode !== "open" && room.mode !== "honki") return "このモードの対局はまだ実装されていません。";
     if (this.games.has(room.id) || this.stackGames.has(room.id)) return "対局は既に開始しています。";
     if (room.players.length !== room.capacity) return "プレイヤーが揃うまでお待ちください。";
+    const dealerOffset = this.randomIndex(room.players.length);
+    if (!Number.isInteger(dealerOffset) || dealerOffset < 0 || dealerOffset >= room.players.length) {
+      throw new Error("Invalid dealer offset");
+    }
+    if (dealerOffset > 0) {
+      room.players = [
+        ...room.players.slice(dealerOffset),
+        ...room.players.slice(0, dealerOffset),
+      ];
+    }
     const scores: Record<string, number> = {};
     for (const player of room.players) scores[player.id] = room.settings.startingPoints;
     const match: MatchState = {

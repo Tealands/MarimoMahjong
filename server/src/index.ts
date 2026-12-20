@@ -8,7 +8,7 @@
  *   CompiledWasm ルールを有効化して差し替える。
  */
 
-import { Lobby } from "./lobby";
+import { Lobby, randomLobbySeatIndex } from "./lobby";
 
 export interface Env {
   MATCH_TABLES: DurableObjectNamespace;
@@ -40,7 +40,7 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 export class LobbyServer implements DurableObject {
-  private readonly lobby = new Lobby();
+  private readonly lobby = new Lobby(Date.now, randomLobbySeatIndex);
   private readonly sessions = new Map<WebSocket, string | null>();
   private readonly chatSnapshots = new Map<WebSocket, string>();
   private readonly tokens = new Map<string, { id: string; name: string }>();

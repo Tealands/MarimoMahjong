@@ -75,6 +75,18 @@ describe("saved names", () => {
 });
 
 describe("lobby", () => {
+  it("randomizes the opening dealer while preserving room hosting", () => {
+    const lobby = new Lobby(Date.now, (limit) => {
+      expect(limit).toBe(4);
+      return 2;
+    });
+    for (let index = 1; index <= 4; index++) lobby.register(String(index), `Player ${index}`);
+    lobby.create("1", "room", "Room", M_LEAGUE_DEFAULTS, "four", 4, undefined);
+    for (let index = 2; index <= 4; index++) lobby.join(String(index), "room");
+    expect(lobby.start("1")).toBeUndefined();
+    expect(lobby.gameView("1")?.seats.map((seat) => seat.player.id)).toEqual(["3", "4", "1", "2"]);
+  });
+
   it.each([[3, "three"], [4, "four"]] as const)("creates normal mahjong for %i players as %s", (capacity, expectedMode) => {
     const lobby = new Lobby();
     lobby.register("1", "Player");
