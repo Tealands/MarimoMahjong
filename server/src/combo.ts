@@ -560,7 +560,11 @@ export class ComboGame {
           openRiichi: seat.openRiichi,
           riichiDiscard: seat.riichiDiscard,
           kita: seat.kita,
-          revealed: seat.openRiichi ? [...seat.hand] : [...seat.revealed],
+          revealed: this.result?.winners.includes(index)
+            ? [...seat.hand, ...(this.result.kind === "ron"
+              ? [this.result.tile]
+              : seat.drawn === null ? [] : [seat.drawn])]
+            : seat.openRiichi ? [...seat.hand] : [...seat.revealed],
         };
       }),
       turn: this.turn,

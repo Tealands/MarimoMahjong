@@ -521,6 +521,8 @@ describe("winning hands and riichi", () => {
     const result = game.view("b", []);
     expect(result.finished).toBe(true);
     expect(result.result).toEqual({ kind: "ron", winners: [1], from: 0, tile: 31 });
+    expect(result.seats[1].hand).toEqual(ready);
+    expect(result.seats[1].revealed).toEqual([...ready, 31]);
     expect(result.seats[2].melds).toEqual([]);
     expect(gameSounds({ ...result, revision: result.revision - 1 }, result)).toEqual(["ron"]);
   });

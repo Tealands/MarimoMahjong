@@ -325,7 +325,8 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                 if (!sideHand) {
                   return <div className={`combo-side-hand combo-side-hand-${position}`} role="alert" key={index}>{winds[index]}家の手牌を表示できません。</div>;
                 }
-                const tiles = seat.drawn === null ? sideHand : [...sideHand, seat.drawn];
+                const ronTile = game.result?.kind === "ron" && game.result.winners.includes(index) ? game.result.tile : null;
+                const tiles = [...sideHand, ...(seat.drawn === null ? [] : [seat.drawn]), ...(ronTile === null ? [] : [ronTile])];
                 return (
                   <div className={`combo-side-hand combo-side-hand-${position}`} aria-label={`${winds[index]}家の手牌`} key={index}>
                     {tiles.map((tile, tileIndex) => {
@@ -433,6 +434,11 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
                   <TileFace tile={drawnFace} />
                 </button>
               ))}
+              {game.result?.kind === "ron" && game.result.winners.includes(selectedSeat) && (
+                <span className={`game-tile hand-tile drawn-tile${doraTile(game.result.tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={`${winds[selectedSeat]}家 ロン牌 ${tileData(game.result.tile).label}`}>
+                  <TileFace tile={tileData(game.result.tile)} />
+                </span>
+              )}
             </div>
           </div>
           <div className="board-caption"><span><i /> {normal ? "MAHJONG" : "COMBO GAME"}</span><span>{spectator ? "観戦中" : isMobile ? "同じ牌を２回タップして捨てます" : <>1〜¥・[で牌、U/I/O/P・J/K{room.mode === "three" || (room.mode === "stack" && room.capacity === 3) ? "/L" : ""}で操作を選択しEnterで決定</>}</span></div>
