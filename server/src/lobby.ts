@@ -408,7 +408,11 @@ export class Lobby {
       ];
     }
     const scores: Record<string, number> = {};
-    for (const player of room.players) scores[player.id] = room.settings.startingPoints;
+    const yakitori: Record<string, boolean> = {};
+    for (const player of room.players) {
+      scores[player.id] = room.settings.startingPoints;
+      yakitori[player.id] = true;
+    }
     const match: MatchState = {
       matchLength: room.settings.matchLength,
       startingPoints: room.settings.startingPoints,
@@ -427,6 +431,7 @@ export class Lobby {
       honba: 0,
       riichiPot: 0,
       scores,
+      yakitori,
     };
     this.matches.set(room.id, match);
     if (room.mode === "stack") this.stackGames.set(room.id, new StackGame([...room.players], room.settings.redFives));

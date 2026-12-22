@@ -215,6 +215,30 @@ describe("abortive draws", () => {
     const html = renderToStaticMarkup(createElement(ComboScreen, { ...props, player: players[1], game: view }));
     expect(html).toContain("九種九牌で流局しました。");
     expect(html).toContain('aria-label="九種九牌の手牌"');
+    expect(html).toContain('id="match-result-title">局結果</h1>');
+  });
+
+  it("shows final standings on the match result screen", () => {
+    const game = riggedGame([orphans, [], [], []], 1, [], undefined, true);
+    game.abortNineTerminals("a", 0, false);
+    const view = game.view("b", []);
+    const finalView = {
+      ...view,
+      match: {
+        length: "east" as const, round: 7, honba: 0, riichiPot: 0,
+        scores: [20000, 35000, 25000, 20000], finished: true, canContinue: false,
+      },
+    };
+    const room: Room = { id: "room", name: "Room", hostId: "a", players, spectators: [], mode: "four", capacity: 4,
+      settings: { ...M_LEAGUE_DEFAULTS } };
+    const html = renderToStaticMarkup(createElement(ComboScreen, {
+      room, player: players[0], game: finalView, connected: true, error: "",
+      onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {},
+      onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
+    }));
+    expect(html).toContain('aria-label="最終順位"');
+    expect(html.indexOf(">B</span>")).toBeLessThan(html.indexOf(">A（あなた）</span>"));
+    expect(html).toContain("待機画面に戻る");
   });
 
   it("requires nine distinct terminals and honors, and respects the disabled setting", () => {

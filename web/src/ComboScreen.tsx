@@ -225,13 +225,181 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
+  const doraIndicators = [...game.doraIndicators, ...(game.honki?.uraIndicators ?? [])];
+  const doraTile = (tile: number) => doraIndicators.some((indicator) => doraNext(indicator) === tileType(tile));
+  if (game.finished) {
+    const round = game.match?.round ?? game.honki?.round;
+    const roundLabel = round === undefined ? "" :
+      `${winds[Math.floor(round / game.seats.length) % winds.length]}${round % game.seats.length + 1}局`;
+    const winners = game.result?.winners ?? [];
+    const abortiveSeat = game.abortiveDraw?.seat;
+    const scores = game.match?.scores ?? game.honki?.scores;
+    const chomboTile = game.honki?.chomboTile ?? null;
+    const standings = scores?.map((score, index) => ({ score, seat: game.seats[index], wind: winds[index], seatIndex: index }))
+      .sort((a, b) => b.score - a.score);
+    const isMatchFinished = Boolean(game.match?.finished);
+    const title = isMatchFinished ? "対局結果" : "局結果";
+    const outcome = game.result
+      ? `${winners.map((index) => `${winds[index]}家・${game.seats[index].player.name}`).join("・")}の${game.result.kind === "ron" ? "ロン" : "ツモ"}`
+      : game.abortiveDraw
+        ? `${abortiveDrawNames[game.abortiveDraw.reason]}で流局しました。`
+        : game.honki?.chombo.length
+          ? "チョンボ"
+          : "流局";
+    const canContinueHonki = Boolean(game.honki?.chombo.length && room.hostId === player.id && onContinueHonki);
+    const canContinueMatch = Boolean(game.match?.canContinue && room.hostId === player.id && onNextHand);
+
+    return (
+      <main className="game-page combo-game-page">
+        <header className="game-header">
+          <button className="back-button" onClick={onLeave}><span aria-hidden="true">←</span> {spectator ? "観戦を終了" : "ルームを退出"}</button>
+          <div className="game-brand"><span>雀</span> MARIMO麻雀</div>
+          <div className="preview-badge"><span /> {modeName}</div>
+        </header>
+        <section className="combo-match-result" aria-labelledby="match-result-title">
+          <div className="combo-match-result-heading">
+            <p className="eyebrow"><span /> {isMatchFinished ? "MATCH RESULT" : "HAND RESULT"}</p>
+            <h1 id="match-result-title">{title}</h1>
+            <p className="combo-result-round">{room.name}{roundLabel ? ` ・ ${roundLabel}` : ""}</p>
+          </div>
+          <div className="combo-result-outcome" role="status">
+            <span>{game.result?.kind === "ron" ? "ロン和了" : game.result?.kind === "tsumo" ? "ツモ和了" : "対局終了"}</span>
+            <strong>{outcome}</strong>
+            {game.result?.kind === "ron" && game.result.from !== null && (
+              <small>{winds[game.result.from]}家から</small>
+            )}
+          </div>
+
+          {game.result && winners.map((index) => {
+            const winner = game.seats[index];
+            const tiles = [
+              ...(winner.hand ?? []),
+              ...(game.result!.kind === "ron"
+                ? [game.result!.tile]
+                : winner.drawn === null ? [] : [winner.drawn]),
+            ];
+            return (
+              <article className="combo-result-winner" key={index}>
+                <h2>{winds[index]}家・{winner.player.name}</h2>
+                {game.scoring[index] && (
+                  <>
+                    <div className="combo-result-yaku" aria-label="成立した役">
+                      {game.scoring[index].yaku.map((item, yakuIndex) => (
+                        <span key={`${item.name}-${yakuIndex}`}>{item.name}<b>{item.han}翻</b></span>
+                      ))}
+                    </div>
+                    <p className="combo-result-total">
+                      {game.scoring[index].han}翻 / {game.scoring[index].fu}符
+                      <strong>{game.scoring[index].points.toLocaleString()}点</strong>
+                    </p>
+                  </>
+                )}
+                {game.result!.raisePot !== undefined && (
+                  <p className="combo-result-total">供託 {game.result!.raisePot.toLocaleString()}点 / 翻ボーナス +{game.result!.raiseBonusHan ?? 0}翻</p>
+                )}
+                <div className="combo-result-hand" aria-label={`${winds[index]}家の和了手牌`}>
+                  {tiles.map((tile, tileIndex) => (
+                    <span className={`game-tile combo-result-tile${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={tileData(tile).label} key={tileIndex}>
+                      <TileFace tile={tileData(tile)} />
+                    </span>
+                  ))}
+                  {[...winner.melds].reverse().map((meld, meldIndex) => (
+                    <span className="combo-result-meld" aria-label={callNames[meld.kind]} key={meldIndex}>
+                      {meld.tiles.map((tile, tileIndex) => tile === null || (meld.kind === "ankan" && (tileIndex === 0 || tileIndex === 3))
+                        ? <span className="combo-result-back" aria-label="裏向きの牌" key={tileIndex} />
+                        : <span className={`game-tile combo-result-tile${doraTile(tile) ? " combo-dora-tile" : ""}`} role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>)}
+                    </span>
+                  ))}
+                </div>
+              </article>
+            );
+          })}
+
+          {game.abortiveDraw && abortiveSeat !== null && abortiveSeat !== undefined && (
+            <div className="combo-result-winner">
+              <h2>{abortiveDrawNames[game.abortiveDraw.reason]}（{winds[abortiveSeat]}家）</h2>
+              <div className="combo-result-hand" aria-label="九種九牌の手牌">
+                {[...(game.seats[abortiveSeat].hand ?? []),
+                  ...(game.seats[abortiveSeat].drawn === null ? [] : [game.seats[abortiveSeat].drawn!])]
+                  .map((tile, index) => <span className="game-tile combo-result-tile" role="img" aria-label={tileData(tile).label} key={index}><TileFace tile={tileData(tile)} /></span>)}
+              </div>
+            </div>
+          )}
+
+          {game.honki?.chombo.map((index) => (
+            <article className="combo-result-winner" key={index}>
+              <h2>{winds[index]}家・{game.seats[index].player.name}</h2>
+              <p>{index === 0 ? "罰符：各子に4,000点" : "罰符：親に4,000点、他の子に各2,000点"}</p>
+              <div className="combo-result-yaku" aria-label="チョンボの役">
+                {game.scoring[index]?.yaku.map((item, yakuIndex) => <span key={`${item.name}-${yakuIndex}`}>{item.name}<b>{item.han}翻</b></span>)}
+              </div>
+              <div className="combo-result-hand" aria-label={`${winds[index]}家のチョンボ時の手牌`}>
+                {[...(game.seats[index].hand ?? []),
+                  ...(game.seats[index].drawn === null
+                    ? chomboTile === null ? [] : [chomboTile]
+                    : [game.seats[index].drawn])]
+                  .map((tile, tileIndex) => <span className="game-tile combo-result-tile" role="img" aria-label={tileData(tile).label} key={tileIndex}><TileFace tile={tileData(tile)} /></span>)}
+              </div>
+            </article>
+          ))}
+
+          {standings && (
+            <section className={`combo-result-standings${isMatchFinished ? " combo-result-final-window" : ""}`} aria-label={isMatchFinished ? "最終順位" : "現在の持ち点"}>
+              <h2>{isMatchFinished ? "最終順位" : "現在の持ち点"}</h2>
+              {standings.map(({ score, seat, wind }, index) => (
+                <div className={`combo-result-standing${seat.player.id === player.id ? " combo-result-standing-you" : ""}`} key={seat.player.id}>
+                  <strong className="combo-result-rank">{index + 1}</strong>
+                  <span className="score-wind">{wind}</span>
+                  <span>{seat.player.name}{seat.player.id === player.id ? "（あなた）" : ""}</span>
+                  <strong className="combo-result-score">{score.toLocaleString()}点</strong>
+                </div>
+              ))}
+              {isMatchFinished && (
+                <div className="combo-final-settlement" aria-label="ウマ・オカ・焼き鳥精算">
+                  {standings.map(({ score, seat, wind, seatIndex }, rankIndex) => {
+                    const uma = [room.settings.umaTop, room.settings.umaSecond, room.settings.umaThird, room.settings.umaFourth][rankIndex] ?? 0;
+                    const oka = (score - room.settings.oka) / 1000;
+                    const yakitori = room.settings.yakitoriEnabled && (game.match?.yakitori?.[seatIndex] ?? true)
+                      ? -room.settings.yakitoriPenalty / 1000
+                      : 0;
+                    const total = uma + oka + yakitori;
+                    const formatPoints = (points: number) => `${points >= 0 ? "+" : ""}${Number.isInteger(points) ? points : points.toFixed(1)}pt`;
+                    return (
+                      <div className={`combo-final-settlement-row${seat.player.id === player.id ? " combo-final-settlement-you" : ""}`} key={seat.player.id}>
+                        <strong>{rankIndex + 1}位 {wind}・{seat.player.name}</strong>
+                        <span>ウマ {formatPoints(uma)}</span>
+                        <span>オカ {formatPoints(oka)}</span>
+                        {room.settings.yakitoriEnabled && <span>焼き鳥 {formatPoints(yakitori)}</span>}
+                        <strong>合計 {formatPoints(total)}</strong>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          <div className="combo-result-actions">
+            {room.hostId === player.id ? (
+              <>
+                {canContinueMatch && <button className="create-button" type="button" disabled={paused} onClick={() => onNextHand?.(game.revision)}>次の局を開始</button>}
+                {canContinueHonki && <button className="create-button" type="button" disabled={paused} onClick={() => onContinueHonki?.(game.revision)}>次の局を開始</button>}
+                <button className="create-button" type="button" disabled={paused} onClick={onEnd}>待機画面に戻る</button>
+              </>
+            ) : (
+              <p className="preview-notice">ホストの操作をお待ちください。ルームを退出することもできます。</p>
+            )}
+          </div>
+        </section>
+      </main>
+    );
+  }
+
   if (!selected || (!spectator && selected.player.id !== player.id) || !selected.hand) {
     return <main className="game-page"><p className="lobby-error" role="alert">自分の手牌を表示できません。</p><button className="back-button" onClick={onLeave}>ルームを退出</button></main>;
   }
   const hand = selected.hand;
   const drawnFace = selected.drawn === null ? null : tileData(selected.drawn);
-  const doraIndicators = [...game.doraIndicators, ...(game.honki?.uraIndicators ?? [])];
-  const doraTile = (tile: number) => doraIndicators.some((indicator) => doraNext(indicator) === tileType(tile));
 
   return (
     <main className="game-page combo-game-page">

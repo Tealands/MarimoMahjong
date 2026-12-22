@@ -51,6 +51,7 @@ export type MatchState = Pick<TableSettings,
   honba: number;
   riichiPot: number;
   scores: Record<string, number>;
+  yakitori?: Record<string, boolean>;
 };
 export type MatchView = {
   length: MatchLength;
@@ -58,6 +59,7 @@ export type MatchView = {
   honba: number;
   riichiPot: number;
   scores: number[];
+  yakitori?: boolean[];
   finished: boolean;
   canContinue: boolean;
 };
@@ -435,6 +437,7 @@ export class ComboGame {
       this.awardHonkiDeposits(this.turn);
     }
     this.result = { kind: "tsumo", winners: [this.turn], from: null, tile: seat.drawn };
+    this.markYakitoriWin([this.turn]);
     if (!this.honki) {
       this.scoreWin(this.turn, "tsumo", seat.drawn);
       if (this.match && !this.normal?.raise) this.match.riichiPot = 0;
@@ -612,6 +615,7 @@ export class ComboGame {
         honba: this.match.honba,
         riichiPot: this.match.riichiPot,
         scores: this.seats.map((seat, index) => this.honki?.scores[index] ?? this.match!.scores[seat.playerId] ?? this.match!.startingPoints),
+        yakitori: this.seats.map((seat) => this.match!.yakitori?.[seat.playerId] ?? true),
         finished: this.matchOver(),
         canContinue: this.nextMatchState() !== null,
       } : null,
@@ -775,6 +779,7 @@ export class ComboGame {
         if (riverTile) riverTile.called = true;
       }
       this.result = { kind: "ron", winners, from: pending.from, tile: pending.tile };
+      this.markYakitoriWin(winners);
       if (!this.honki) {
         winners.forEach((seatIndex, index) => {
           this.scoreWin(seatIndex, "ron", pending.tile, pending.from, Boolean(pending.kan), index === 0);
@@ -920,6 +925,14 @@ export class ComboGame {
   private changeMatchScore(playerId: string, change: number): void {
     if (!this.match) return;
     this.match.scores[playerId] = (this.match.scores[playerId] ?? this.match.startingPoints) + change;
+  }
+
+  private markYakitoriWin(seats: number[]): void {
+    if (!this.match) return;
+    this.match.yakitori ??= {};
+    for (const seat of seats) {
+      this.match.yakitori[this.seats[seat].playerId] = false;
+    }
   }
 
   private setOpenPendingAfterDraw(seat: Seat): void {
