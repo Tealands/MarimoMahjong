@@ -103,7 +103,7 @@ export default function StackScreen({ room, player, stack, connected, error, onS
                 );
               })}
               {stack.players.length === 3 && (
-                <div className={`board-player player-${positions[(3 - ownSeat + positions.length) % positions.length]} sanma-empty-seat`} aria-label="空席">
+                <div className={`board-player player-${positions[((3 - (stack.match?.seatCycle ?? 0)) - ownSeat + positions.length) % positions.length]} sanma-empty-seat`} aria-label="空席">
                   <span className="player-wind">空</span>
                   <span className="player-info"><span className="player-name">空席</span></span>
                 </div>

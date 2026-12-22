@@ -432,6 +432,7 @@ export class Lobby {
       riichiPot: 0,
       scores,
       yakitori,
+      seatCycle: 0,
     };
     this.matches.set(room.id, match);
     if (room.mode === "stack") this.stackGames.set(room.id, new StackGame([...room.players], room.settings.redFives));
@@ -599,6 +600,7 @@ export class Lobby {
       honba: match.honba,
       riichiPot: match.riichiPot,
       scores: view.players.map(({ player }) => match.scores[player.id] ?? match.startingPoints),
+      seatCycle: match.seatCycle ?? 0,
       finished: false,
       canContinue: false,
     };

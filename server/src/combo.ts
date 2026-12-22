@@ -52,6 +52,7 @@ export type MatchState = Pick<TableSettings,
   riichiPot: number;
   scores: Record<string, number>;
   yakitori?: Record<string, boolean>;
+  seatCycle?: number;
 };
 export type MatchView = {
   length: MatchLength;
@@ -60,6 +61,7 @@ export type MatchView = {
   riichiPot: number;
   scores: number[];
   yakitori?: boolean[];
+  seatCycle?: number;
   finished: boolean;
   canContinue: boolean;
 };
@@ -616,6 +618,7 @@ export class ComboGame {
         riichiPot: this.match.riichiPot,
         scores: this.seats.map((seat, index) => this.honki?.scores[index] ?? this.match!.scores[seat.playerId] ?? this.match!.startingPoints),
         yakitori: this.seats.map((seat) => this.match!.yakitori?.[seat.playerId] ?? true),
+        seatCycle: this.match!.seatCycle ?? 0,
         finished: this.matchOver(),
         canContinue: this.nextMatchState() !== null,
       } : null,
@@ -644,6 +647,7 @@ export class ComboGame {
         ? dealerContinues ? this.match.honba : 0
         : dealerContinues ? this.match.honba + 1 : 0,
       scores,
+      seatCycle: ((this.match.seatCycle ?? 0) + 1) % 3,
     };
   }
 

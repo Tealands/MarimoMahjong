@@ -455,7 +455,7 @@ export default function ComboScreen({ room, player, game, connected, error, isMo
               );
             })}
             {game.seats.length === 3 && (
-              <div className={`board-player player-${boardPositions[(3 - selectedSeat + boardPositions.length) % boardPositions.length]} sanma-empty-seat`} aria-label="空席">
+              <div className={`board-player player-${boardPositions[((3 - (game.match?.seatCycle ?? 0)) - selectedSeat + boardPositions.length) % boardPositions.length]} sanma-empty-seat`} aria-label="空席">
                 <span className="player-wind">空</span>
                 <span className="player-info"><span className="player-name">空席</span></span>
               </div>

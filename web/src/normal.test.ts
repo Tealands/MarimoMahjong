@@ -452,6 +452,25 @@ describe("match setup", () => {
     expect(html).toContain('aria-label="空席"');
   });
 
+  it("cycles the sanma empty seat left, top, right, then back", () => {
+    const game = gameWithHands([[], [], []], 27);
+    const room: Room = {
+      id: "room", name: "Room", hostId: "a", players: players.slice(0, 3), spectators: [],
+      mode: "three", capacity: 3, settings: { ...M_LEAGUE_DEFAULTS },
+    };
+    for (const [seatCycle, position] of [[0, "left"], [1, "top"], [2, "right"]] as const) {
+      const view = game.view("a", []);
+      const html = renderToStaticMarkup(createElement(ComboScreen, {
+        room, player: players[0],
+        game: { ...view, match: { length: "east", round: 0, honba: 0, riichiPot: 0, scores: [25000, 25000, 25000], seatCycle, finished: false, canContinue: true } },
+        connected: true, error: "",
+        onDiscard: () => {}, onCall: () => {}, onKan: () => {}, onKita: () => {}, onTsumo: () => {},
+        onAbortNineTerminals: () => {}, onLeave: () => {}, onEnd: () => {},
+      }));
+      expect(html).toContain(`class="board-player player-${position} sanma-empty-seat"`);
+    }
+  });
+
   it.each([
     ["three", 3, "game"],
     ["four", 4, "game"],
