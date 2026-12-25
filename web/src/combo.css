@@ -145,6 +145,21 @@ button.player-wind:focus-visible { outline: 2px solid #d3e6c6; outline-offset: 2
 }
 
 @media (max-width: 760px) {
+  html[data-device="mobile"] .combo-board .own-hand,
+  .combo-board .own-hand {
+    width: 96%;
+    justify-content: center;
+    gap: .12cqw;
+  }
+  html[data-device="mobile"] .combo-board .hand-tile,
+  .combo-board .hand-tile {
+    width: 6.2cqw;
+    height: 8.6cqw;
+  }
+  html[data-device="mobile"] .combo-board .drawn-tile,
+  .combo-board .drawn-tile {
+    margin-left: .7cqw;
+  }
   .combo-match-result { width: calc(100% - 24px); margin: 18px auto; padding: 20px 14px; }
   .combo-result-final-window { right: 12px; bottom: 12px; width: calc(100vw - 24px); max-height: 48vh; }
   .combo-final-settlement-row { grid-template-columns: minmax(100px, 1fr) repeat(2, auto); }
